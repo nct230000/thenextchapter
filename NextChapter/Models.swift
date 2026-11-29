@@ -60,7 +60,7 @@ struct CommunityEvent: Identifiable, Hashable {
         description: "Get your steps in while getting to know members of your community. Perhaps you'll walk away with a new friend.",
         arrivalInfo: "Meet at the Gazebo · Walk begins promptly at 9:10AM", suggestedOutingName: "Morning Walk at the Park")
     static let brunch = CommunityEvent(
-        id: "walk", title: "Ladies' Brunch", category: "Meet & mingle",
+        id: "brunch", title: "Ladies' Brunch", category: "Meet & mingle",
         day: 20261108, startMinute: 12 * 60, duration: 120,
         venue: "Brunch Spot", distance: 2.4, commuteMinutes: 20, price: 30,
         size: .small, ageGroup: "Adults", tags: ["Indoors", "Conversation", "Women", "Brunch"],
@@ -74,7 +74,7 @@ struct CommunityEvent: Identifiable, Hashable {
         size: .small, ageGroup: "All Ages", tags: ["Indoors", "Puzzles", "Casual", "Movie", "Library"],
         languages: "English", newcomers: 5,
         description: "Work on jigsaw puzzles while a cozy fall movie plays. Bring your own puzzle or work on one of the library's. Come to connect (puzzle pieces) and/or enjoy a movie.",
-        arrivalInfo: "First floor large meeting room 1" · "Vote on a movie" · "Have fun connecting!", suggestedOutingName: "Puzzle Night at the Library")
+        arrivalInfo: "First floor large meeting room 1 · Vote on a movie · Have fun connecting!", suggestedOutingName: "Puzzle Night at the Library")
     static let storytime = CommunityEvent(
         id: "storytime", title: "Children's Storytime", category: "Meet & mingle",
         day: 20261114, startMinute: 17 * 60, duration: 60,
@@ -82,7 +82,7 @@ struct CommunityEvent: Identifiable, Hashable {
         size: .small, ageGroup: "All Ages", tags: ["Indoors", "Parents", "Casual", "Library"],
         languages: "English", newcomers: 6,
         description: "Bring your children to storytime and chat with other parents.",
-        arrivalInfo: "Children's corner of library" · "Low volume please", suggestedOutingName: "Children's Storytime at the Library")
+        arrivalInfo: "Children's corner of library · Low volume please", suggestedOutingName: "Children's Storytime at the Library")
 
     static let all = [potluck, coffee, bingo, walk, brunch, puzzles, storytime]
     static let calendar = Calendar(identifier: .gregorian)
