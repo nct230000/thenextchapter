@@ -11,7 +11,7 @@ struct ProfileView: View {
     @State private var resetConfirmation = false
     var body: some View {
         ChapterPage {
-            PageHeading(eyebrow: "YOUR PREFERENCES", title: "Make room for\nwhat matters.", subtitle: "Cultural background is optional. Every event welcomes every background.")
+            PageHeading(eyebrow: "YOUR PREFERENCES", title: "Create Profile", subtitle: "Cultural background is optional. Every event welcomes every background.")
             preference(.culture, label: "Cultural connection", value: store.state.preferences.culture)
             preference(.language, label: "Event language", value: store.state.preferences.language)
             preference(.interest, label: "Interests", value: store.state.preferences.interest)
