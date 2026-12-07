@@ -5,94 +5,34 @@ struct ProfileView: View {
     @Binding var selectedTab: AppTab
     let goToDiscoverHome: () -> Void
     @State private var editor: PreferenceField?
-    @State private var showMatches = false
-    @State private var showSuccess = false
-    @State private var openMatchesAfterConfirmation = false
-    @State private var resetConfirmation = false
+    @State private var name = ""
+    @State private var bio = ""
     var body: some View {
         ChapterPage {
-            PageHeading(eyebrow: "YOUR PREFERENCES", title: "Make room for\nwhat matters.", subtitle: "Cultural background is optional. Every event welcomes every background.")
-            preference(.culture, label: "Cultural connection", value: store.state.preferences.culture)
+            PageHeading(title: "Your profile")
+            Text("About you (optional)").font(ChapterTheme.heading)
+            TextField("Display name", text: $name).textFieldStyle(.roundedBorder)
+                .onChange(of: name) { _, value in store.setProfile(name: String(value.prefix(80)), bio: bio) }
+            TextField("A little about you", text: $bio, axis: .vertical).textFieldStyle(.roundedBorder)
+                .onChange(of: bio) { _, value in store.setProfile(name: name, bio: String(value.prefix(500))) }
+            preference(.culture, label: "Culture you’d like to explore", value: store.state.preferences.culture)
             preference(.language, label: "Event language", value: store.state.preferences.language)
             preference(.interest, label: "Interests", value: store.state.preferences.interest)
-            preference(.distance, label: "Distance", value: store.state.preferences.distance)
+            preference(.distance, label: "Distance from central Richardson", value: store.state.preferences.distance)
             preference(.budget, label: "Budget", value: store.state.preferences.budget)
-            Button("Save Profile") { showSuccess = true }.buttonStyle(ChapterButtonStyle(primary: true))
-            NavigationLink { AboutView(selectedTab: $selectedTab) } label: { Text("About The Next Chapter") }.buttonStyle(ChapterButtonStyle(quiet: true))
-            Button("Reset demo") { resetConfirmation = true }.font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted).frame(maxWidth: .infinity, minHeight: 44)
+            Label("Saved automatically", systemImage: "checkmark.circle")
+                .font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
+            NavigationLink { MatchesView() } label: { Text("See events for you") }.buttonStyle(ChapterButtonStyle(primary: true))
+            NavigationLink { HelpView() } label: { Text("Help & settings") }.buttonStyle(ChapterButtonStyle())
         }
+        .onAppear { name = store.state.displayName ?? ""; bio = store.state.bio ?? "" }
         .sheet(item: $editor) { field in PreferenceEditor(field: field) }
-        .navigationDestination(isPresented: $showMatches) { MatchesView() }
-        .fullScreenCover(isPresented: $showSuccess, onDismiss: {
-            if openMatchesAfterConfirmation {
-                openMatchesAfterConfirmation = false
-                showMatches = true
-            }
-        }) {
-            ProfileSuccessConfirmation(
-                seeMatches: {
-                    openMatchesAfterConfirmation = true
-                    showSuccess = false
-                },
-                backToProfile: { showSuccess = false }
-            )
-            .presentationBackground(.clear)
-        }
-        .confirmationDialog("Ready for a new chapter?", isPresented: $resetConfirmation, titleVisibility: .visible) {
-            Button("Reset demo", role: .destructive) {
-                store.reset()
-                goToDiscoverHome()
-            }
-            Button("Keep my progress", role: .cancel) { }
-        } message: { Text("This clears saved events, preferences and outing plans on this device.") }
     }
     private func preference(_ field: PreferenceField, label: String, value: String) -> some View {
-        Button { editor = field } label: { FieldCard(label: label, value: value) }.buttonStyle(.plain)
-    }
-}
-
-private struct ProfileSuccessConfirmation: View {
-    let seeMatches: () -> Void
-    let backToProfile: () -> Void
-
-    var body: some View {
-        ZStack {
-            Color.black.opacity(0.4).ignoresSafeArea().accessibilityHidden(true)
-
-            ViewThatFits(in: .vertical) {
-                confirmationCard
-                ScrollView { confirmationCard.frame(maxWidth: .infinity) }
-            }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 16)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityAction(.escape) { backToProfile() }
-    }
-
-    private var confirmationCard: some View {
-        VStack(spacing: 72) {
-            Text("Profile\nCreation\nSuccessful!")
-                .font(ChapterTheme.title)
-                .foregroundStyle(ChapterTheme.ink)
-                .multilineTextAlignment(.center)
-                .lineSpacing(6)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel("Profile Creation Successful!")
-                .accessibilityAddTraits(.isHeader)
-
-            VStack(spacing: 7) {
-                Button("See Matches", action: seeMatches)
-                    .buttonStyle(ChapterButtonStyle(primary: true))
-                Button("Back to Profile", action: backToProfile)
-                    .buttonStyle(ChapterButtonStyle())
-            }
-        }
-        .padding(.horizontal, 25)
-        .padding(.top, 74)
-        .padding(.bottom, 22)
-        .frame(maxWidth: 300)
-        .background(ChapterTheme.cream, in: RoundedRectangle(cornerRadius: 12))
+        Button { editor = field } label: {
+            HStack { FieldCard(label: label, value: value); Image(systemName: "chevron.right").padding(.trailing) }
+                .background(ChapterTheme.card, in: RoundedRectangle(cornerRadius: 12))
+        }.buttonStyle(.plain).accessibilityHint("Edit preference")
     }
 }
 
@@ -103,55 +43,113 @@ struct PreferenceEditor: View {
     var body: some View {
         NavigationStack {
             ChapterPage {
-                PageHeading(eyebrow: field.eyebrow, title: field.title, subtitle: field.subtitle)
-                ForEach(choices, id: \.self) { choice in
-                    Button { select(choice); dismiss() } label: { ChoiceCard(title: choice, selected: current == choice) }.buttonStyle(.plain)
+                PageHeading(title: title)
+                if field == .interest {
+                    ForEach(field.choices, id: \.self) { choice in
+                        Button {
+                            var preferences = store.state.preferences
+                            var interests = preferences.selectedInterests
+                            if interests.contains(choice) { interests.remove(choice) } else { interests.insert(choice) }
+                            preferences.selectedInterests = interests
+                            store.setPreferences(preferences)
+                        } label: { ChoiceCard(title: choice, selected: store.state.preferences.selectedInterests.contains(choice)) }.buttonStyle(.plain)
+                    }
+                    Button("Clear interests") {
+                        var preferences = store.state.preferences
+                        preferences.selectedInterests = []
+                        store.setPreferences(preferences)
+                    }
+                } else {
+                    ForEach(choices, id: \.self) { choice in
+                        Button {
+                            var preferences = store.state.preferences
+                            preferences[keyPath: field.value] = choice
+                            store.setPreferences(preferences)
+                        } label: { ChoiceCard(title: choice, selected: current == choice) }.buttonStyle(.plain)
+                    }
                 }
-            }.toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
-        }.tint(ChapterTheme.green).presentationDragIndicator(.visible)
+            }.navigationTitle("Edit preference").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }.tint(ChapterTheme.green)
     }
-    private var current: String {
-        store.state.preferences[keyPath: field.value]
+    private var title: String {
+        switch field {
+        case .culture: "Culture you’d like to explore"
+        case .language: "Preferred event language"
+        case .interest: "Your interests"
+        case .distance: "Preferred distance"
+        case .budget: "Preferred budget"
+        }
     }
-    private var choices: [String] {
-        field.choices.contains(current) ? field.choices : [current] + field.choices
-    }
-    private func select(_ choice: String) {
-        var p = store.state.preferences
-        p[keyPath: field.value] = choice
-        store.setPreferences(p)
-    }
+    private var current: String { store.state.preferences[keyPath: field.value] }
+    private var choices: [String] { field.choices.contains(current) ? field.choices : [current] + field.choices }
 }
 
 struct MatchesView: View {
     @Environment(AppStore.self) private var store
     var body: some View {
         let preferences = store.state.preferences
+        let events = preferences.matches(in: store.cityEvents)
         ChapterPage {
-            PageHeading(eyebrow: "YOUR NEXT CHAPTER", title: "A few familiar feelings.", subtitle: "Your preferences are saved. Explore a welcoming starting point.")
-            InfoCard(title: "Your selected preferences", detail: "\(preferences.culture) · \(preferences.language)\n\(preferences.interest) · \(preferences.distance) · \(preferences.budget)")
-            if preferences.matches.isEmpty {
-                InfoCard(title: "No matches yet", detail: "Try changing your preferences to see more events.")
+            PageHeading(title: "Events for you", subtitle: "Upcoming events in \(store.city) that meet your selected preferences.")
+            InfoCard(title: "Your preferences", detail: "\(preferences.culture) · \(preferences.language)\n\(preferences.interest) · \(preferences.distance) · \(preferences.budget)")
+            Text("\(events.count) matching events").font(ChapterTheme.label)
+            if events.isEmpty { InfoCard(title: "No matches yet", detail: "Use Back to edit preferences, or browse Discover for more events.") }
+            ForEach(events) { event in
+                EventListing(event: event)
+                Text("Why this event · " + preferences.reasons(for: event)).font(ChapterTheme.small)
             }
-            ForEach(preferences.matches) { event in
-                NavigationLink { EventDetailView(event: event) } label: { EventCard(event: event) }.buttonStyle(.plain)
-            }
-            Text("Picked for your interests and your neighborhood.").font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
-        }.navigationTitle("Your matches")
+        }.navigationTitle("Events for you")
     }
 }
 
-struct AboutView: View {
-    @Binding var selectedTab: AppTab
+struct LocationEditor: View {
+    @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @State private var city = ""
+    @State private var error = ""
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Choose your city") {
+                    TextField("City name", text: $city)
+                    Text("Sample listings and travel estimates are based in Richardson. Other cities show events you create on this device. Live event search and ZIP lookup are unavailable.")
+                    if !error.isEmpty { Text(error).foregroundStyle(.red) }
+                }
+                Button("Use Richardson sample listings") { city = "Richardson" }
+            }.navigationTitle("Event location").navigationBarTitleDisplayMode(.inline)
+                .onAppear { city = store.city }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") {
+                            let value = city.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard value.count >= 2 && value.count <= 80 else { error = "Enter a city name of 2–80 characters."; return }
+                            store.setCity(value); dismiss()
+                        }
+                    }
+                }
+        }
+    }
+}
+
+struct HelpView: View {
+    @Environment(AppStore.self) private var store
+    @State private var reset = false
     var body: some View {
         ChapterPage {
-            PageHeading(eyebrow: "THE NEXT CHAPTER", title: "Find your people. Feel at home.", subtitle: "Discover welcoming places, familiar cultures, and new connections in your city.")
-            InfoCard(title: "Your next chapter starts here", detail: "Find an event that feels like you, save it for later, and make a plan to go together.")
-            InfoCard(title: "Your comfort comes first", detail: "Choose the interests, languages, and cultural connections that matter to you. Share as much or as little as you like.")
-            InfoCard(title: "Start with one hello", detail: "A shared table, a friendly conversation, or a familiar language can be the beginning of something good.")
-            Button("Personalize my recommendations") { dismiss() }.buttonStyle(ChapterButtonStyle(primary: true))
-            Button("Back to Discover") { selectedTab = .discover; dismiss() }.buttonStyle(ChapterButtonStyle())
-        }.navigationTitle("About")
+            PageHeading(title: "Help & settings")
+            InfoCard(title: "Find an event", detail: "Choose your city in the top bar. Search by title, venue or feature. Quick filters narrow upcoming listings. Tap a filter chip to remove it. Filters & sort contains date, time, language and more.")
+            InfoCard(title: "Save or attend", detail: "The heart saves an event for later. Mark as attending records your intent on this device. Both are available in Saved. Contact the venue for admission. Leaving asks for confirmation and removing a save offers Undo.")
+            InfoCard(title: "Plan an outing", detail: "Choose an event, enter a meeting place and time, then review and confirm. Guests, transport and your message are optional. Use Back or the step buttons to edit earlier answers. Change event preserves your details and asks before resetting meeting time.")
+            InfoCard(title: "Invite others", detail: "Open a plan and tap Share invitations. Choose actual recipients in the system sharing sheet. Sample profiles are examples only. The app records successful sharing, but delivery and replies are handled by your chosen app.")
+            InfoCard(title: "Calendar and reminders", detail: "Open a plan, tap Add to calendar, then use Add in Apple’s calendar editor. Cancel leaves your calendar unchanged. App reminders are coming soon and send no notifications.")
+            InfoCard(title: "Preferences and privacy", detail: "Profile changes save automatically. Interests support multiple selections. Events for you applies your preferences and explains each result. This prototype uses a local profile without an online account. Your data stays on this device unless you share it.")
+            InfoCard(title: "Create an event", detail: "Discover → Create an event adds a local listing with your city, venue, date, price and description. Public publishing, online sign-up, live maps and live attendance require a connected service and are unavailable in this prototype.")
+            Button("Clear local app data", role: .destructive) { reset = true }.buttonStyle(ChapterButtonStyle())
+        }.navigationTitle("Help")
+            .confirmationDialog("Clear all local app data?", isPresented: $reset, titleVisibility: .visible) {
+                Button("Clear data", role: .destructive) { store.reset(); store.selectedTab = .discover }
+            } message: { Text("Deletes saved events, attendance, preferences, created listings and outing plans from this device.") }
     }
 }

@@ -4,6 +4,8 @@ The Next Chapter is an iPhone prototype that helps people settle into new cities
 
 ## Examples
 
+These screenshots show the earlier prototype. The current controls and planner follow the operating instructions below.
+
 | Discover | Saved | Plans | Profile |
 | --- | --- | --- | --- |
 | <img src="examples/Discover.png" alt="Discover tab showing event search, filters, and event listings" width="190"> | <img src="examples/Saved.png" alt="Saved tab showing bookmarked events and reminders" width="190"> | <img src="examples/Plans.png" alt="Plans tab showing confirmed outings and the option to plan a new outing" width="190"> | <img src="examples/Profile.png" alt="Profile tab showing event preferences and the Save Profile button" width="190"> |
@@ -18,35 +20,41 @@ The Next Chapter is an iPhone prototype that helps people settle into new cities
 
 1. Download the repository as a ZIP from GitHub and extract it, or clone the repository if you already use Git.
 2. Open `NextChapter.xcodeproj` in Xcode. If this is your first time opening Xcode, complete its setup prompts. If no iPhone simulator is available, install an iOS runtime in **Xcode → Settings → Components**.
-3. Select the **NextChapter** scheme and an iPhone simulator in the Xcode toolbar. Use **iPhone 17** if it is available.
+3. Select the **NextChapter** scheme and an iPhone simulator in the Xcode toolbar. Use **iPhone 17** if it is available. Press **⌘R** to build and launch the app.
 
-## Use the demo
+## Use the app
 
-| Tab or screen | What you can do |
+| Screen | Operating instructions |
 | --- | --- |
-| **Discover** | Browse listed events. Search by event title, venue, category, or tag. Use **Event Size** to narrow the list, or **Filters & sort** for age range, category, tag, distance, price, date, and start time. Sort by soonest, nearest, or lowest price. **Browse welcoming events** opens preset filters. |
-| **Event details** | Tap a card to see the event time, venue, cost, and arrival information. Tap **Save event** to add it to Saved or **Join event** to mark yourself as joined. Tap the same control again to undo the choice. **See people attending** shows the sample attendee list, and **Plan to go together** opens the outing planner. |
-| **Saved** | Reopen saved events. Tap **Event reminder** and choose one day before, two hours before, 30 minutes before, or Off. The app stores your choice locally. |
-| **Profile** | Set your cultural connection, event language, interests, distance, and budget. Tap **Save Profile**. In the confirmation dialog, choose **See Matches** to open the results or **Back to Profile** to keep editing. |
-| **Plans** | Start a new outing with **+ Plan an outing** or open a confirmed outing to review, edit, or cancel it. |
+| **Discover** | Change the city using the location control in the top bar. Richardson has sample listings. Other cities show events created locally. Search events, use quick filters, or open **Filters & sort**. Active filter chips can be removed individually. Upcoming events appear by default. Enable **Include past events** to browse the archive. |
+| **Event details** | Open an event card for its date, venue, price, arrival details and sample travel estimate. Use the heart to save it. **Mark as attending** records your intent locally. **Leave event** requires confirmation. Contact the venue for admission or reservations. |
+| **Saved** | Find separate sections for attending and saved events, including older listings. Removing a saved event offers Undo. Reminder controls are labelled **Coming soon** and send no notifications. |
+| **Profile** | Preferences and optional display name/bio save automatically. Tap an editable row and choose **Done** to return. Interests support multiple selections. **See events for you** applies the selected preferences and explains why each result matches. |
+| **Plans** | Review outings sorted by event date, with meeting details and accurate sharing status. Open a card to edit, cancel, share invitations or add the event to your calendar. |
+| **Create an event** | From Discover, enter a title, venue, city, future date/time, description, language and price. Arrival details are optional. The listing is stored on this device. |
+| **Help & settings** | Open from Profile for in-app instructions and a confirmed **Clear local app data** action. |
 
 ### Plan an outing
 
-1. Choose an event and enter an outing name, or use the suggested name.
-2. Select any sample companions you want to include. Choose the meeting point and meet-up time, then select transport and a welcome note.
-3. Check the invite-only visibility, choose a group reminder, and tap **Review outing**.
-4. Turn on **I have checked the details**, then tap **Confirm outing**. The outing appears in **Plans**.
+1. Choose an upcoming event. Starting from an event detail page preselects it and opens arrangements directly.
+2. Enter a meeting place and date/time. The default is the venue entrance, 15 minutes before the event. Transport, sample companions and your message are optional. Choose a name of 3–80 characters, or use the event title.
+3. Continue to review, edit any details as needed, and tap **Confirm outing**. Duplicate names produce a warning with an explicit option to keep the name.
 
-The top-left **Back** button returns to the previous step. Tap **Change event** below the main button to return to the event picker. The planner keeps your draft and clears the meet-up time if you select a different event. To exit, tap **Cancel** and confirm. From a confirmed plan, **Edit arrangements** updates the existing outing after you review and save your changes.
+Back and the earlier-step buttons preserve your answers. **Change event** appears below Continue. Changing to another event asks for confirmation before resetting the meeting time and retains other answers. Cancel asks before discarding unsaved changes.
 
-To start with a clean demo, go to **Profile → Reset demo** and confirm. This clears saved events, joined status, reminders, preferences, and outings for this app on the current device or simulator.
+Open a confirmed plan and tap **Share invitations** to choose actual recipients in the system sharing sheet. The app records a successful share, while delivery and replies happen in the chosen messaging app. Sample profiles are examples and are not contacted automatically.
 
-## Prototype limits
+For calendar saving, open a plan → **Add to calendar** → **Add to calendar**, then tap **Add** in Apple's editor. Cancel exits without saving. A successful save displays confirmation in the app. A configured writable calendar may be required on the device or simulator.
 
-- The seven event listings, attendees, dates, prices, distances, and travel estimates are fixed sample data. **Free & indoors this weekend** uses the sample weekend of October 24–25, 2026.
-- Joining records your choice on the device. The demo does not reserve a spot, send invitations or notifications, or charge for paid sample listings.
-- **Add to calendar** shows a preview. Calendar entries, live routes, and live travel updates are outside the demo.
-- Saved events, joined status, reminder choices, profile preferences, and confirmed outings persist on the current device. There is no account, backend, or cross-device sync. An outing draft stays in the planner until you confirm it or exit.
+## Implementation limits
+
+- The original October–November 2026 listings are archived. Additional December 5–11, 2026 sample listings demonstrate upcoming discovery. Listings become past automatically when their end time passes.
+- Sample listings, attendees, prices, distances and driving estimates are fixed examples for Richardson. Changing the city filters the local catalog. There is no live location lookup, route calculation or external event feed. Locally created events have no travel estimate and are excluded by a distance filter.
+- Custom events are local listings with a 90-minute duration. Public publishing, online sign-up, live attendance and automatic invitations to other app users require a backend and are unavailable in this prototype.
+- Attendance records your intent locally and does not reserve admission or process payment. Shared invitations use the device's sharing apps. The app cannot verify delivery or track replies.
+- Calendar saving uses Apple's event editor. App notification reminders are labelled coming soon and send no notifications. Existing stored reminder preferences do not schedule alerts.
+- Profile details, preferences, saved events, attendance, local events and confirmed outings persist on the current device. There is no online account, password, logout or cross-device sync. Use **Profile → Help & settings → Clear local app data** to remove local data. Unsaved planner drafts last until you confirm or discard them.
+- Event and meeting times use the device's current time zone. Set your device to the event's local time zone when testing the sample listings.
 
 [Figma design](https://www.figma.com/design/xV7mUK7j6mZ8BOcHfFqvgR/Untitled?node-id=1-285)
 

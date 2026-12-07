@@ -1,99 +1,113 @@
 import SwiftUI
 
 struct DiscoverView: View {
+    @Environment(AppStore.self) private var store
     @Binding var selectedTab: AppTab
     @State private var filters = DiscoveryFilters()
     @State private var showFilters = false
+    @State private var creating = false
     var body: some View {
-        let results = filters.results(in: CommunityEvent.all)
+        let results = filters.results(in: store.cityEvents)
         ChapterPage {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("A NEW CITY. YOUR PEOPLE.").font(ChapterTheme.small).foregroundStyle(ChapterTheme.lime)
-                Text("Your next\nconnection starts\nhere.").font(ChapterTheme.title).lineSpacing(3)
-                    .foregroundStyle(ChapterTheme.card).fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                Text("Find a familiar feeling, somewhere new.").font(ChapterTheme.small).foregroundStyle(ChapterTheme.lime)
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
-                .background(ChapterTheme.green, in: RoundedRectangle(cornerRadius: 12))
-            NavigationLink { FilterView() } label: {
-                FieldCard(label: "Discover near Richardson", value: "Browse welcoming events")
-            }.buttonStyle(.plain)
-            TextField("Search events", text: $filters.search)
+            PageHeading(title: "Discover events", subtitle: "Find a welcoming start in \(store.city).")
+            TextField("Search events, venues or interests", text: $filters.search)
                 .textFieldStyle(.roundedBorder)
-                .submitLabel(.search)
-            ViewThatFits(in: .horizontal) {
-                HStack { sizeMenu; filterButton }
-                VStack(alignment: .leading) { sizeMenu; filterButton }
-            }
-            if results.isEmpty {
-                InfoCard(title: "No events found", detail: "Try a different search or clear your filters.")
-            }
-            ForEach(results) { event in
-                NavigationLink { EventDetailView(event: event) } label: {
-                    EventCard(event: event, compact: event.id != "potluck")
-                }.buttonStyle(.plain).accessibilityIdentifier("event-\(event.id)")
-            }
-            Button("Make this feel like you") { selectedTab = .profile }.buttonStyle(ChapterButtonStyle())
-        }.sheet(isPresented: $showFilters) { DiscoveryFilterSheet(filters: $filters) }
-    }
-
-    private var sizeMenu: some View {
-        Menu {
-            Picker("Event size", selection: $filters.size) {
-                Text("Any size").tag(nil as EventSize?)
-                ForEach(EventSize.allCases, id: \.self) { size in
-                    Text(size.rawValue).tag(Optional(size))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(ChapterTheme.ink.opacity(0.4))).submitLabel(.search)
+            ScrollView(.horizontal) {
+                HStack {
+                    Button("All prices") { filters.maximumPrice = nil }.buttonStyle(.bordered)
+                    Button("Free") { filters.maximumPrice = 0 }.buttonStyle(.bordered)
+                    Menu("Distance") {
+                        Button("Any distance") { filters.maximumDistance = nil }
+                        ForEach([5, 10, 15, 20], id: \.self) { miles in
+                            Button("Within \(miles) miles") { filters.maximumDistance = miles }
+                        }
+                    }.buttonStyle(.bordered)
+                    Menu("Interest") {
+                        Button("Any interest") { filters.interest = "" }
+                        ForEach(PreferenceField.interest.choices, id: \.self) { interest in
+                            Button(interest) { filters.interest = interest }
+                        }
+                    }.buttonStyle(.bordered)
+                    Button("Today") { filters.date = Date() }.buttonStyle(.bordered)
+                    Button("Filters & sort", systemImage: "line.3.horizontal.decrease") { showFilters = true }
+                        .buttonStyle(.bordered)
                 }
             }
-        } label: {
-            Label(filters.size?.rawValue ?? "Event Size", systemImage: "chevron.down")
-                .padding(12).background(ChapterTheme.card, in: Capsule())
+            activeFilters
+            Text("\(results.count) events · \(filters.includePast ? "Includes past events" : "Upcoming only")")
+                .font(ChapterTheme.label).accessibilityIdentifier("result-count")
+            if results.isEmpty {
+                InfoCard(title: "No events found", detail: "Try clearing filters, choosing Richardson for sample listings, or creating an event in your city.")
+                Button("Clear filters") { filters = DiscoveryFilters() }.buttonStyle(ChapterButtonStyle())
+            }
+            ForEach(results) { EventListing(event: $0) }
+            Button("Create an event", systemImage: "plus") { creating = true }.buttonStyle(ChapterButtonStyle(primary: true))
+            Button("Edit preferences") { selectedTab = .profile }.buttonStyle(ChapterButtonStyle())
         }
-        .accessibilityLabel("Event size")
-        .accessibilityValue(filters.size?.rawValue ?? "Any size")
+        .sheet(isPresented: $showFilters) { DiscoveryFilterSheet(filters: $filters) }
+        .sheet(isPresented: $creating) { CreateEventView() }
     }
-
-    private var filterButton: some View {
-        Button { showFilters = true } label: {
-            Label("Filters & sort", systemImage: "line.3.horizontal.decrease")
-                .padding(12).background(ChapterTheme.card, in: Capsule())
+    private var activeFilters: some View {
+        ScrollView(.horizontal) {
+            HStack {
+                if let price = filters.maximumPrice { chip(price == 0 ? "Free" : "Up to $\(price)") { filters.maximumPrice = nil } }
+                if let miles = filters.maximumDistance { chip("Within \(miles) mi") { filters.maximumDistance = nil } }
+                if !filters.interest.isEmpty { chip(filters.interest) { filters.interest = "" } }
+                if !filters.language.isEmpty { chip(filters.language) { filters.language = "" } }
+                if let date = filters.date { chip(date.formatted(date: .abbreviated, time: .omitted)) { filters.date = nil } }
+                if !filters.category.isEmpty { chip(filters.category) { filters.category = "" } }
+                if !filters.tag.isEmpty { chip(filters.tag) { filters.tag = "" } }
+                if !filters.ageGroup.isEmpty { chip(filters.ageGroup) { filters.ageGroup = "" } }
+                if let size = filters.size { chip(size.rawValue) { filters.size = nil } }
+                if filters.time != nil { chip("Start time") { filters.time = nil } }
+                if filters.includePast { chip("Past included") { filters.includePast = false } }
+            }
         }
+    }
+    private func chip(_ title: String, clear: @escaping () -> Void) -> some View {
+        Button(action: clear) { Label(title, systemImage: "xmark.circle.fill") }
+            .buttonStyle(.plain).font(ChapterTheme.small)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(ChapterTheme.soft, in: Capsule())
+            .accessibilityLabel("Remove filter: " + title)
     }
 }
 
 private struct DiscoveryFilterSheet: View {
+    @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Binding var filters: DiscoveryFilters
-    private let events = CommunityEvent.all
-
     var body: some View {
         NavigationStack {
             Form {
-                Section("Events") {
-                    options("Age range", values: events.map(\.ageGroup), selection: $filters.ageGroup)
-                    options("Category", values: events.map(\.category), selection: $filters.category)
-                    options("Tag", values: events.flatMap(\.tags), selection: $filters.tag)
-                    Picker("Distance", selection: $filters.maximumDistance) {
-                        Text("Any distance").tag(nil as Int?)
-                        ForEach([5, 10, 15, 20], id: \.self) { miles in
-                            Text("\(miles) miles").tag(Optional(miles))
-                        }
+                Section("Event preferences") {
+                    Picker("Event size", selection: $filters.size) {
+                        Text("Any size").tag(nil as EventSize?)
+                        ForEach(EventSize.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
                     }
+                    options("Age range", values: store.events.map(\.ageGroup), selection: $filters.ageGroup)
+                    options("Event type", values: store.events.map(\.category), selection: $filters.category)
+                    options("Event features", values: store.events.flatMap(\.tags), selection: $filters.tag)
+                    options("Language", values: ["English", "Turkish", "Spanish"], selection: $filters.language)
+                    options("Interest", values: PreferenceField.interest.choices, selection: $filters.interest)
+                    Picker("Distance from central Richardson", selection: $filters.maximumDistance) {
+                        Text("Any / unknown").tag(nil as Int?)
+                        ForEach([5, 10, 15, 20], id: \.self) { Text("\($0) miles").tag(Optional($0)) }
+                    }
+                    Text("Distances are sample estimates. Locally created events have no distance estimate and are excluded by a distance filter.")
+                        .font(.footnote)
                     Picker("Price", selection: $filters.maximumPrice) {
                         Text("Any price").tag(nil as Int?)
-                        Text("Free only").tag(Optional(0))
-                        ForEach([10, 20, 50], id: \.self) { price in
-                            Text("Up to $\(price)").tag(Optional(price))
-                        }
+                        Text("Free").tag(Optional(0))
+                        ForEach([10, 20, 50], id: \.self) { Text("Up to $\($0)").tag(Optional($0)) }
                     }
                 }
-                Section("Availability") {
-                    let firstDate = CommunityEvent.potluck.eventDate
-                    Toggle("Filter by date", isOn: enabled($filters.date, defaultDate: firstDate))
-                    if let date = Binding($filters.date) {
-                        DatePicker("Event date", selection: date, displayedComponents: .date)
-                    }
-                    Toggle("Filter by start time", isOn: enabled($filters.time, defaultDate: firstDate))
+                Section("Date and time") {
+                    Toggle("Include past events", isOn: $filters.includePast)
+                    Toggle("Filter by date", isOn: enabled($filters.date))
+                    if let date = Binding($filters.date) { DatePicker("Event date", selection: date, displayedComponents: .date) }
+                    Toggle("Filter by start time", isOn: enabled($filters.time))
                     if let time = Binding($filters.time) {
                         Picker("Starts", selection: $filters.timeRule) {
                             ForEach(DiscoveryFilters.TimeRule.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -104,50 +118,19 @@ private struct DiscoveryFilterSheet: View {
                 Picker("Sort by", selection: $filters.sort) {
                     ForEach(DiscoveryFilters.Sort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
-                Button("Clear filters") {
-                    filters = DiscoveryFilters(search: filters.search)
-                }
-            }
-            .navigationTitle("Filters & sort")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+                Button("Clear filters") { filters = DiscoveryFilters(search: filters.search) }
+            }.navigationTitle("Filters & sort").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
     }
-
     private func options(_ title: String, values: [String], selection: Binding<String>) -> some View {
         Picker(title, selection: selection) {
             Text("Any").tag("")
             ForEach(Set(values).sorted(), id: \.self) { Text($0).tag($0) }
         }
     }
-
-    private func enabled(_ value: Binding<Date?>, defaultDate: Date) -> Binding<Bool> {
-        Binding(get: { value.wrappedValue != nil }, set: { value.wrappedValue = $0 ? defaultDate : nil })
-    }
-}
-
-struct FilterView: View {
-    var body: some View {
-        ChapterPage {
-            PageHeading(eyebrow: "FIND YOUR KIND OF EVENT", title: "A little closer to you.")
-            ForEach([EventFilter.free, .food, .all]) { filter in
-                NavigationLink { EventResultsView(filter: filter) } label: {
-                    ChoiceCard(title: filter.rawValue, detail: filter.subtitle)
-                }.buttonStyle(.plain)
-            }
-        }.navigationTitle("Discover")
-    }
-}
-
-struct EventResultsView: View {
-    var filter: EventFilter = .all
-    var body: some View {
-        ChapterPage {
-            PageHeading(eyebrow: filter == .free ? "FREE · INDOORS · THIS WEEKEND" : filter.rawValue.uppercased(), title: "A comfortable place to start.")
-            ForEach(filter.events) { event in
-                NavigationLink { EventDetailView(event: event) } label: { EventCard(event: event) }.buttonStyle(.plain)
-            }
-        }.navigationTitle("Events")
+    private func enabled(_ value: Binding<Date?>) -> Binding<Bool> {
+        Binding(get: { value.wrappedValue != nil }, set: { value.wrappedValue = $0 ? Date() : nil })
     }
 }
 
@@ -155,65 +138,86 @@ struct EventDetailView: View {
     @Environment(AppStore.self) private var store
     let event: CommunityEvent
     @State private var planning = false
+    @State private var leave = false
+    @State private var removed = false
     var body: some View {
         ChapterPage {
-            PageHeading(eyebrow: event.category.uppercased(), title: event.title + ".")
-            if event.id == "potluck" {
-                Image("EventArtwork").resizable().aspectRatio(342.0 / 92.0, contentMode: .fit)
-                    .accessibilityHidden(true)
+            PageHeading(title: event.title)
+            Text("\(event.date) · \(event.time)").font(ChapterTheme.heading)
+            PreferenceBadges(values: [event.priceLabel, event.category, event.languages])
+            Text(event.venue + " · " + event.city).font(ChapterTheme.label)
+            EventStatusBadge(isPast: event.isPast)
+            InfoCard(title: "Distance & travel", detail: event.travelLabel)
+            Text(event.description)
+            InfoCard(title: "Arrival", detail: event.arrivalInfo)
+            Button(store.state.saved.contains(event.id) ? "♥ Saved for later · Remove" : "♡ Save for later") {
+                removed = store.state.saved.contains(event.id)
+                store.toggleSaved(event.id)
+            }.buttonStyle(ChapterButtonStyle()).accessibilityIdentifier("save-event")
+            if removed { Button("Undo removal") { store.toggleSaved(event.id); removed = false } }
+            if store.state.joined.contains(event.id) {
+                Label(event.isPast ? "Marked as attended" : "You’re going", systemImage: "checkmark.circle.fill")
+                    .font(ChapterTheme.label)
+                Button("Leave event", role: .destructive) { leave = true }.buttonStyle(ChapterButtonStyle(quiet: true))
+            } else {
+                Button("Mark as attending") { store.toggleJoined(event.id) }
+                    .buttonStyle(ChapterButtonStyle(primary: true)).disabled(event.isPast).accessibilityIdentifier("join-event")
             }
-            Text("\(event.date) · \(event.time) · \(event.priceLabel.uppercased())")
-                .font(ChapterTheme.small).foregroundStyle(ChapterTheme.orange)
-            Text("\(event.venue) · Richardson").font(ChapterTheme.label)
-            Text(event.description).lineSpacing(3)
-            InfoCard(title: event.id == "potluck" ? "A little taste of home" : "Know before you go",
-                     detail: "\(event.languages) · \(event.newcomers) newcomers\n\(event.arrivalInfo)")
-            Button(store.state.saved.contains(event.id) ? "♥ Saved · Tap to remove" : "♡ Save event") { store.toggleSaved(event.id) }
-                .buttonStyle(ChapterButtonStyle()).accessibilityIdentifier("save-event")
-            Button(store.state.joined.contains(event.id) ? "✓ Joined · Tap to leave" : "Join event") { store.toggleJoined(event.id) }
-                .buttonStyle(ChapterButtonStyle(primary: true)).accessibilityIdentifier("join-event")
-            Button("Plan to go together") { planning = true }.buttonStyle(ChapterButtonStyle())
-            NavigationLink { AttendeesView(event: event) } label: { Text("See people attending") }.buttonStyle(ChapterButtonStyle(quiet: true))
-            Text("Preview listing · No reservation has been made.").font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
+            Button("Plan an outing") { planning = true }.buttonStyle(ChapterButtonStyle()).disabled(event.isPast)
+            NavigationLink { AttendeesView(event: event) } label: { Text("View sample attendees") }
+                .buttonStyle(ChapterButtonStyle(quiet: true))
+            Text("Attendance is saved locally. Reserve admission with the venue.")
+                .font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
         }.navigationTitle("Event details")
-            .sheet(isPresented: $planning) { OutingPlanner(initial: Outing(eventID: event.id)) }
+            .sheet(isPresented: $planning) { OutingPlanner(initial: Outing(eventID: event.id, eventSnapshot: event)) }
+            .confirmationDialog("Leave \(event.title)?", isPresented: $leave, titleVisibility: .visible) {
+                Button("Leave event", role: .destructive) { store.toggleJoined(event.id) }
+            }
     }
 }
 
 struct SavedView: View {
     @Environment(AppStore.self) private var store
     @Binding var selectedTab: AppTab
+    @State private var removedEvent: CommunityEvent?
     var body: some View {
         ChapterPage {
-            PageHeading(eyebrow: "YOUR SHORTLIST", title: "A little possibility.", subtitle: "Keep the events you want to come back to.")
-            if store.state.saved.isEmpty {
-                InfoCard(title: "Your next possibility is out there.", detail: "Use the heart on an event to save it here.")
+            PageHeading(title: "Saved & attending", subtitle: "Saved is your shortlist. Attending records your intent to go. Group arrangements are in Plans.")
+            if let removedEvent {
+                Button("Undo removing \(removedEvent.title)") { store.toggleSaved(removedEvent.id); self.removedEvent = nil }
             }
-            ForEach(CommunityEvent.all.filter { store.state.saved.contains($0.id) }) { event in
-                NavigationLink { EventDetailView(event: event) } label: { EventCard(event: event) }.buttonStyle(.plain)
-                NavigationLink { ReminderView(event: event) } label: {
-                    FieldCard(label: "Event reminder", value: store.state.reminders[event.id] ?? "Off")
-                }.buttonStyle(.plain)
+            Text("Attending").font(ChapterTheme.heading)
+            let attending = store.events.filter { store.state.joined.contains($0.id) }.sorted { $0.startDate < $1.startDate }
+            if attending.isEmpty { Text("Mark an event as attending to find it here.") }
+            ForEach(attending) { EventListing(event: $0) }
+            Text("Saved for later").font(ChapterTheme.heading)
+            let saved = store.events.filter { store.state.saved.contains($0.id) }.sorted { $0.startDate < $1.startDate }
+            if saved.isEmpty { Text("Tap the heart on an event card to save it here.") }
+            ForEach(saved) { event in
+                VStack(alignment: .leading, spacing: 8) {
+                    NavigationLink { EventDetailView(event: event) } label: { EventCard(event: event) }.buttonStyle(.plain)
+                    HStack {
+                        NavigationLink { ReminderView(event: event) } label: { Label("Reminders · Coming soon", systemImage: "bell") }
+                        Spacer()
+                        Button("Remove") { store.toggleSaved(event.id); removedEvent = event }
+                    }.font(ChapterTheme.small).padding(12)
+                }.background(ChapterTheme.card, in: RoundedRectangle(cornerRadius: 12))
             }
-            Text("Use the heart on an event to add or remove it here.").font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
-            Button("Discover more events") { selectedTab = .discover }.buttonStyle(ChapterButtonStyle(primary: true))
+            Button("Discover events") { selectedTab = .discover }.buttonStyle(ChapterButtonStyle(primary: true))
         }
     }
 }
 
 struct ReminderView: View {
-    @Environment(AppStore.self) private var store
     let event: CommunityEvent
     var body: some View {
         ChapterPage {
-            PageHeading(eyebrow: "SAVED EVENT", title: "A nudge for later.", subtitle: "Choose when to remind yourself about the event.")
-            ForEach(["1 day before", "2 hours before", "30 minutes before", "Off"], id: \.self) { option in
-                Button { store.setReminder(option, for: event.id) } label: {
-                    ChoiceCard(title: option, selected: (store.state.reminders[event.id] ?? "Off") == option)
-                }.buttonStyle(.plain)
+            PageHeading(title: "Reminders", subtitle: event.title)
+            InfoCard(title: "Coming soon", detail: "App notifications are unavailable. Add an outing to Calendar and choose an alert in the calendar editor instead.")
+            ForEach(["1 day before", "2 hours before", "30 minutes before"], id: \.self) { option in
+                Button(option) {}.buttonStyle(ChapterButtonStyle()).disabled(true)
             }
-            InfoCard(title: "Your reminder preference", detail: "Reminders aren’t active yet. No notifications are sent.")
-        }.navigationTitle("Reminder")
+        }.navigationTitle("Reminders")
     }
 }
 
@@ -222,14 +226,79 @@ struct AttendeesView: View {
     @State private var planning = false
     var body: some View {
         ChapterPage {
-            PageHeading(eyebrow: "A WELCOMING ROOM", title: "People making a new start.", subtitle: event.id == "potluck" ? "18 people going, including \(event.newcomers) newcomers." : "\(event.newcomers) newcomers going.")
-            if event.id == "potluck" { InfoCard(title: "Deniz · Your host", detail: "Speaks Turkish & English\nIntroduces first-time attendees.") }
-            ChoiceCard(title: "Maya R.", detail: "New to Dallas · Coffee & art")
-            ChoiceCard(title: "Emre K.", detail: "New to Richardson · Food & music")
-            ChoiceCard(title: "Priya S.", detail: "New to Plano · Music & cooking")
-            Button("Plan to go together") { planning = true }.buttonStyle(ChapterButtonStyle(primary: true))
-            Text("Meet at your own pace. Your comfort comes first.").font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
-        }.navigationTitle("People attending")
-            .sheet(isPresented: $planning) { OutingPlanner(initial: Outing(eventID: event.id)) }
+            PageHeading(title: "Sample attendees", subtitle: "These example profiles demonstrate group planning. They do not represent live attendance.")
+            ChoiceCard(title: "Maya R.", detail: "Coffee & art · English")
+            ChoiceCard(title: "Emre K.", detail: "Food & music · Turkish & English")
+            ChoiceCard(title: "Priya S.", detail: "Music & cooking · English")
+            Button("Plan an outing") { planning = true }.buttonStyle(ChapterButtonStyle(primary: true)).disabled(event.isPast)
+        }.navigationTitle("Attendees")
+            .sheet(isPresented: $planning) { OutingPlanner(initial: Outing(eventID: event.id, eventSnapshot: event)) }
+    }
+}
+
+struct CreateEventView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var venue = ""
+    @State private var city = ""
+    @State private var details = ""
+    @State private var arrival = ""
+    @State private var date = Date().addingTimeInterval(86400)
+    @State private var price = 0
+    @State private var category = "Meet & mingle"
+    @State private var language = "English"
+    @State private var error = ""
+    @State private var discard = false
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Required details") {
+                    TextField("Event title", text: $title)
+                    TextField("Venue and address", text: $venue)
+                    TextField("City", text: $city)
+                    DatePicker("Starts", selection: $date, in: Date()...)
+                    TextField("Description", text: $details, axis: .vertical)
+                    Picker("Event type", selection: $category) {
+                        ForEach(["Meet & mingle", "Food & culture", "Games", "Outdoors", "Music", "Art", "Family"], id: \.self) { Text($0).tag($0) }
+                    }
+                    TextField("Languages spoken", text: $language)
+                    Stepper("Price $\(price)", value: $price, in: 0...500)
+                }
+                Section("Optional arrival details") { TextField("Meeting point, parking and accessibility", text: $arrival, axis: .vertical) }
+                Section {
+                    Text("This creates a listing on this device. Other people can read its details when you share an outing, but public publishing and online sign-up are unavailable.")
+                    if !error.isEmpty { Text(error).foregroundStyle(.red) }
+                }
+            }.navigationTitle("Create an event").navigationBarTitleDisplayMode(.inline)
+                .onAppear { city = store.city }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { discard = true } }
+                    ToolbarItem(placement: .confirmationAction) { Button("Create event") { save() } }
+                }
+                .confirmationDialog("Discard this event?", isPresented: $discard, titleVisibility: .visible) {
+                    Button("Discard", role: .destructive) { dismiss() }
+                }
+        }.interactiveDismissDisabled()
+    }
+    private func save() {
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanCity = city.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (3...80).contains(cleanTitle.count), !venue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !cleanCity.isEmpty, !details.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !language.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, date > Date() else {
+            error = "Enter a title of 3–80 characters, venue, city, description and language, and choose a future start time."
+            return
+        }
+        let c = CommunityEvent.calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        let event = CommunityEvent(id: UUID().uuidString, title: cleanTitle, category: category,
+            day: c.year! * 10000 + c.month! * 100 + c.day!, startMinute: c.hour! * 60 + c.minute!, duration: 90,
+            venue: venue, distance: 0, commuteMinutes: nil, price: price, size: .small, ageGroup: "All ages",
+            tags: [category], languages: language, newcomers: 0, description: details,
+            arrivalInfo: arrival.isEmpty ? "Contact the organizer for arrival details." : arrival,
+            suggestedOutingName: cleanTitle, city: cleanCity, isUserCreated: true)
+        store.addEvent(event)
+        store.setCity(cleanCity)
+        dismiss()
     }
 }

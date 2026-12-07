@@ -10,6 +10,7 @@ import SwiftUI
 struct RootView: View {
     @Environment(AppStore.self) private var store
     @State private var discoverStackID = UUID()
+    @State private var location = false
     var body: some View {
         @Bindable var store = store
         TabView(selection: $store.selectedTab) {
@@ -24,16 +25,13 @@ struct RootView: View {
                         }
                     }
                     .toolbar {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Button(action: goToDiscoverHome) {
-                                Text("the next chapter.").font(ChapterTheme.label).foregroundStyle(ChapterTheme.ink)
-                            }
-                            .accessibilityLabel("Discover home")
+                        ToolbarItem(placement: .principal) {
+                            Text("the next chapter.").font(ChapterTheme.label).foregroundStyle(ChapterTheme.ink).fixedSize()
                         }
                         ToolbarItem(placement: .topBarTrailing) {
-                            NavigationLink { FilterView() } label: {
-                                Text("⌖ Richardson").font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
-                            }.accessibilityLabel("Browse events near Richardson")
+                            Button { location = true } label: {
+                                Text(store.city).font(ChapterTheme.small).fixedSize()
+                            }.accessibilityLabel("Change city, currently " + store.city)
                         }
                     }
                     .toolbarBackground(ChapterTheme.cream, for: .navigationBar)
@@ -42,10 +40,11 @@ struct RootView: View {
                 }
                 .id(tab == .discover ? discoverStackID : nil)
                 .tabItem {
-                    Label { Text(tab.rawValue) } icon: { Image(uiImage: tabIcon(tab.glyph)) }
+                    Label(tab.rawValue, systemImage: tab.glyph)
                 }.tag(tab)
             }
-        }.tint(ChapterTheme.green).font(ChapterTheme.body)
+        }.sheet(isPresented: $location) { LocationEditor() }
+            .tint(ChapterTheme.green).font(ChapterTheme.body)
             .toolbarBackground(ChapterTheme.card, for: .tabBar)
             .toolbarBackground(.visible, for: .tabBar)
     }
@@ -55,13 +54,4 @@ struct RootView: View {
         store.selectedTab = .discover
     }
 
-    private func tabIcon(_ glyph: String) -> UIImage {
-        // The Figma navigation icons are monochrome text glyphs, not SF Symbols.
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24))
-        return renderer.image { _ in
-            let attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 22), .foregroundColor: UIColor.black]
-            let size = glyph.size(withAttributes: attributes)
-            glyph.draw(at: CGPoint(x: (24 - size.width) / 2, y: (24 - size.height) / 2), withAttributes: attributes)
-        }.withRenderingMode(.alwaysTemplate)
-    }
 }

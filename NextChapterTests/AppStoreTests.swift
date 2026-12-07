@@ -13,14 +13,14 @@ final class AppStoreTests: XCTestCase {
     func testSavedJoinedAndPreferencesSurviveRelaunch() {
         let store = AppStore(defaults: defaults)
         store.toggleSaved("potluck")
-        store.toggleJoined("coffee")
+        store.toggleJoined("coffee-dec2026")
         store.setReminder("2 hours before", for: "potluck")
         var preferences = Preferences()
         preferences.culture = "Turkish"
         store.setPreferences(preferences)
         let relaunched = AppStore(defaults: defaults)
         XCTAssertEqual(relaunched.state.saved, ["potluck"])
-        XCTAssertEqual(relaunched.state.joined, ["coffee"])
+        XCTAssertEqual(relaunched.state.joined, ["coffee-dec2026"])
         XCTAssertEqual(relaunched.state.reminders["potluck"], "2 hours before")
         XCTAssertEqual(relaunched.state.preferences.culture, "Turkish")
         relaunched.toggleSaved("potluck")
@@ -65,26 +65,26 @@ final class AppStoreTests: XCTestCase {
 
     func testDiscoveryFiltersCombineAndKeepSampleWeekendSeparate() {
         var filters = DiscoveryFilters()
-        XCTAssertEqual(filters.results(in: CommunityEvent.all).map(\.id), ["potluck", "coffee", "bingo"])
+        XCTAssertEqual(filters.results(in: CommunityEvent.all).map(\.id), CommunityEvent.upcomingSamples.map(\.id))
         filters.size = .small
         filters.maximumPrice = 0
-        XCTAssertEqual(filters.results(in: CommunityEvent.all).map(\.id), ["coffee"])
+        XCTAssertEqual(Set(filters.results(in: CommunityEvent.all).map(\.id)), ["coffee-dec2026", "puzzles-dec2026", "storytime-dec2026"])
         filters.maximumPrice = nil
-        filters.date = CommunityEvent.bingo.eventDate
+        filters.date = CommunityEvent.upcomingSamples[2].eventDate
         filters.search = "diner"
-        XCTAssertEqual(filters.results(in: CommunityEvent.all).map(\.id), ["bingo"])
+        XCTAssertEqual(filters.results(in: CommunityEvent.all).map(\.id), ["bingo-dec2026"])
         XCTAssertEqual(EventFilter.free.events.map(\.id), ["potluck", "coffee"])
     }
 
     func testBingoOutingRetainsItsEventAfterRelaunch() {
         let store = AppStore(defaults: defaults)
         var outing = validOuting()
-        outing.eventID = CommunityEvent.bingo.id
+        outing.eventID = "bingo-dec2026"
         outing.meetingTime = CommunityEvent.bingo.meetingTime
         XCTAssertTrue(store.saveOuting(outing))
 
         let saved = AppStore(defaults: defaults).state.outings.first
-        XCTAssertEqual(saved?.event, CommunityEvent.bingo)
+        XCTAssertEqual(saved?.event.id, "bingo-dec2026")
         XCTAssertEqual(saved?.meetingTime, CommunityEvent.bingo.meetingTime)
         XCTAssertNotEqual(saved?.meetingTime, CommunityEvent.coffee.meetingTime)
     }
@@ -116,6 +116,69 @@ final class AppStoreTests: XCTestCase {
         XCTAssertTrue(relaunched.state.outings.isEmpty)
         XCTAssertEqual(defaults.string(forKey: "unrelated"), "keep")
     }
+    func testPastEventsCannotBeJoinedOrUsedForNewOutings() {
+        let store = AppStore(defaults: defaults)
+        store.toggleJoined("potluck")
+        XCTAssertTrue(store.state.joined.isEmpty)
+        var outing = validOuting()
+        outing.eventID = "potluck"
+        XCTAssertFalse(store.saveOuting(outing))
+        var filters = DiscoveryFilters()
+        XCTAssertFalse(filters.results(in: CommunityEvent.all).contains { $0.isPast })
+        filters.includePast = true
+        XCTAssertTrue(filters.results(in: CommunityEvent.all).contains { $0.id == "potluck" })
+    }
+
+    func testMultipleInterestsAndLanguageFiltering() {
+        var preferences = Preferences()
+        preferences.selectedInterests = ["Coffee", "Games"]
+        let ids = Set(preferences.matches.map(\.id))
+        XCTAssertTrue(ids.contains("coffee-dec2026"))
+        XCTAssertTrue(ids.contains("bingo-dec2026"))
+        XCTAssertFalse(ids.contains("walk-dec2026"))
+        let store = AppStore(defaults: defaults)
+        store.setPreferences(preferences)
+        XCTAssertEqual(AppStore(defaults: defaults).state.preferences.selectedInterests, ["Coffee", "Games"])
+        var filters = DiscoveryFilters()
+        filters.language = "Turkish"
+        XCTAssertEqual(filters.results(in: CommunityEvent.all).map(\.id), ["potluck-dec2026"])
+    }
+
+    func testDuplicateNamesAndMeetingValidation() {
+        let store = AppStore(defaults: defaults)
+        let original = validOuting()
+        XCTAssertTrue(store.saveOuting(original))
+        var duplicate = validOuting()
+        duplicate.name = original.name.uppercased()
+        XCTAssertFalse(store.saveOuting(duplicate))
+        XCTAssertTrue(store.saveOuting(duplicate, allowDuplicateName: true))
+        var invalid = original
+        invalid.meetingDate = original.event.endDate.addingTimeInterval(60)
+        XCTAssertFalse(store.saveOuting(invalid))
+    }
+
+    func testLocalEventProfileAndShareStateSurviveRelaunch() {
+        let store = AppStore(defaults: defaults)
+        var event = CommunityEvent.upcomingSamples[0]
+        event.city = "Plano"
+        event.isUserCreated = true
+        store.addEvent(event)
+        store.setCity("Plano")
+        store.setProfile(name: "Sam", bio: "New in town")
+        var outing = validOuting()
+        outing.eventSnapshot = event
+        outing.people = []
+        XCTAssertTrue(store.saveOuting(outing))
+        XCTAssertEqual(outing.status, "Just you")
+        store.markShared(outing.id)
+        let relaunched = AppStore(defaults: defaults)
+        XCTAssertEqual(relaunched.cityEvents.count, 1)
+        XCTAssertEqual(relaunched.state.displayName, "Sam")
+        XCTAssertEqual(relaunched.state.bio, "New in town")
+        XCTAssertEqual(relaunched.state.outings.first?.event.city, "Plano")
+        XCTAssertEqual(relaunched.state.outings.first?.status, "Plan shared · replies not tracked")
+    }
+
     private func validOuting() -> Outing {
         Outing(name: "Our first Dallas potluck", people: ["Maya R."], meetingPoint: "At the venue entrance", meetingTime: "4:45 PM", transport: "Public transit", note: "Looking forward to meeting everyone!")
     }

@@ -1,60 +1,32 @@
 import SwiftUI
-
-enum PlannerStep: Int, CaseIterable {
-    case event = 1, name, company, meeting, transport, note, settings, review, confirmed
-    var title: String {
-        switch self {
-        case .event: "Start with an experience."
-        case .name: "Give your plan a name."
-        case .company: "The first hello, together."
-        case .meeting: "Make meeting easy."
-        case .transport: "A comfortable journey."
-        case .note: "Set a welcoming tone."
-        case .settings: "Keep everyone in the loop."
-        case .review: "A plan to look forward to."
-        case .confirmed: "Your outing is ready."
-        }
-    }
-    var subtitle: String {
-        switch self {
-        case .event: "Choose an event your group can enjoy together."
-        case .name: "A familiar name makes it easy for your group to recognize."
-        case .company: "Invite Maya and Emre to this first gathering. Tap again to undo a choice."
-        case .meeting: "Agree on a clear place and time before the event begins."
-        case .transport: "Choose how your group plans to get there."
-        case .note: "A few words can make arriving feel less daunting."
-        case .settings: "Choose who can see the plan and when to get a reminder."
-        case .review: ""
-        case .confirmed: "The first step is a little easier together."
-        }
-    }
-    var eyebrow: String? {
-        switch self {
-        case .review: "ONE LAST LOOK"
-        case .confirmed: "YOUR NEXT CHAPTER STARTS HERE"
-        default: nil
-        }
-    }
-}
+import EventKit
+import EventKitUI
 
 struct PlansView: View {
     @Environment(AppStore.self) private var store
     @State private var draft: Outing?
     var body: some View {
         ChapterPage {
-            PageHeading(eyebrow: "BETTER TOGETHER", title: "Your next plans.", subtitle: "Turn “maybe” into a first hello.")
-            ForEach(store.state.outings) { outing in
+            PageHeading(title: "Your plans", subtitle: "Meeting arrangements for events you want to attend together.")
+            if store.state.outings.isEmpty { InfoCard(title: "No outings yet", detail: "Choose an event and organize a meeting place. You can plan on your own or share with others.") }
+            ForEach(store.state.outings.sorted { $0.event.startDate < $1.event.startDate }) { outing in
                 NavigationLink { OutingDetailView(id: outing.id) } label: {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("OUTING READY · INVITATIONS PENDING").font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
-                        Text(outing.name).font(ChapterTheme.heading)
+                        Text(outing.status).font(ChapterTheme.small)
+                        HStack {
+                            Text(outing.name).font(ChapterTheme.heading)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                        }
+                        Text(outing.event.title)
+                        Text("\(outing.event.date) · \(outing.event.startTime)")
+                        Text("Meet \(outing.meetingTime) · \(outing.meetingPoint)")
+                        if outing.event.isPast { Text("Past event").font(ChapterTheme.label) }
                     }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
                         .background(ChapterTheme.soft, in: RoundedRectangle(cornerRadius: 12))
                 }.buttonStyle(.plain)
             }
-            Button("+ Plan an outing") { draft = Outing() }.buttonStyle(ChapterButtonStyle(primary: true))
-            InfoCard(title: "A small plan. A shared start.", detail: "Pick an event, invite newcomers, and agree on where to meet.")
-            Text("Bring your plans together, from the first hello to the meet-up.").font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
+            Button("Plan an outing", systemImage: "plus") { draft = Outing() }.buttonStyle(ChapterButtonStyle(primary: true))
         }.sheet(item: $draft) { OutingPlanner(initial: $0) }
     }
 }
@@ -63,178 +35,193 @@ struct OutingPlanner: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var draft: Outing
-    @State private var step: PlannerStep
-    @State private var reviewed = false
+    @State private var step = 0
+    @State private var changeEvent = false
+    @State private var pendingEvent: CommunityEvent?
+    @State private var confirmChange = false
     @State private var confirmDiscard = false
+    @State private var duplicateWarning = false
+    @State private var error = ""
     let editing: Bool
     init(initial: Outing, editing: Bool = false) {
-        _draft = State(initialValue: initial)
-        _step = State(initialValue: editing ? .name : .event)
+        var draft = initial
+        if initial.eventSnapshot != nil || editing {
+            if draft.name.isEmpty { draft.name = draft.event.title }
+            if draft.meetingPoint.isEmpty { draft.meetingPoint = "At the venue entrance" }
+            if draft.meetingTime.isEmpty { draft.meetingTime = draft.event.meetingTime }
+            if draft.meetingDate == nil { draft.meetingDate = draft.event.startDate.addingTimeInterval(-900) }
+            if draft.transport.isEmpty { draft.transport = "Decide later" }
+        }
+        _draft = State(initialValue: draft)
+        _step = State(initialValue: initial.eventSnapshot != nil || editing ? 1 : 0)
         self.editing = editing
     }
-    private var canContinue: Bool {
-        switch step {
-        case .name: return !draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        case .meeting: return !draft.meetingPoint.isEmpty && !draft.meetingTime.isEmpty
-        case .transport: return !draft.transport.isEmpty
-        case .note: return !draft.note.isEmpty
-        case .review: return reviewed && draft.isComplete
-        default: return true
-        }
+    private var meetingDate: Binding<Date> {
+        Binding(get: { draft.meetingDate ?? draft.event.startDate.addingTimeInterval(-900) }, set: {
+            draft.meetingDate = $0
+            draft.meetingTime = $0.formatted(date: .omitted, time: .shortened)
+        })
     }
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
                 ChapterPage {
                     Color.clear.frame(height: 0).id("top")
-                    if let eyebrow = step.eyebrow {
-                        PageHeading(eyebrow: eyebrow, title: step.title, subtitle: step.subtitle.isEmpty ? nil : step.subtitle)
-                    } else {
-                        Text("MAKING PLANS · PAGE \(step.rawValue) / 7")
-                            .font(ChapterTheme.label).foregroundStyle(ChapterTheme.green)
-                            .accessibilityLabel("Making plans, step \(step.rawValue) of 7")
-                        ProgressView(value: Double(step.rawValue), total: 7)
-                            .tint(ChapterTheme.green).accessibilityHidden(true)
-                        PageHeading(title: step.title, subtitle: step.subtitle)
-                    }
-                    stepContent
-                    if step.rawValue < PlannerStep.review.rawValue {
-                        Button(step == .settings ? "Review outing →" : "Continue →") { advance() }
-                            .buttonStyle(ChapterButtonStyle(primary: true)).disabled(!canContinue).accessibilityIdentifier("planner-continue")
-                        if step != .event {
-                            Button("Change event") {
-                                reviewed = false
-                                step = .event
-                            }
-                            .buttonStyle(ChapterButtonStyle())
+                    HStack {
+                        ForEach(0..<3) { index in
+                            Button(["Event", "Arrangements", "Review"][index]) {
+                                if index < step { step = index; error = "" }
+                            }.disabled(index >= step).buttonStyle(.bordered)
                         }
-                    } else if step == .review {
-                        Button(editing ? "Save changes" : "Confirm outing") {
-                            if store.saveOuting(draft) { step = .confirmed }
-                        }.buttonStyle(ChapterButtonStyle(primary: true)).disabled(!canContinue).accessibilityIdentifier("confirm-outing")
-                        Text("Invitations have not been sent.").font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
+                    }
+                    ProgressView(value: Double(step + 1), total: 3).tint(ChapterTheme.green)
+                    if step == 0 { eventSelection }
+                    if step == 1 { arrangements }
+                    if step == 2 {
+                        PageHeading(title: "Review your outing")
+                        OutingSummary(outing: draft)
+                        Button("Edit arrangements") { step = 1 }.buttonStyle(ChapterButtonStyle())
+                    }
+                    if !error.isEmpty { Text(error).foregroundStyle(.red).accessibilityIdentifier("planner-error") }
+                    Button(step == 2 ? (editing ? "Save changes" : "Confirm outing") : "Continue") { continuePlanning() }
+                        .buttonStyle(ChapterButtonStyle(primary: true)).accessibilityIdentifier("planner-continue")
+                    if step > 0 {
+                        Button("Change event") { changeEvent = true }.buttonStyle(ChapterButtonStyle())
                     }
                 }.onChange(of: step) { _, _ in proxy.scrollTo("top", anchor: .top) }
-            }
-            .navigationTitle(editing ? "Edit outing" : "Plan an outing").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if step.rawValue > 1 && step != .confirmed {
+            }.navigationTitle(editing ? "Edit outing" : "Plan an outing").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button { goBack() } label: { Label("Back", systemImage: "chevron.backward") }
+                        Button("Back", systemImage: "chevron.backward") {
+                            if step == 0 { confirmDiscard = true } else { step -= 1; error = "" }
+                        }
+                    }
+                    ToolbarItem(placement: .topBarTrailing) { Button("Cancel") { confirmDiscard = true } }
+                }
+                .sheet(isPresented: $changeEvent) {
+                    NavigationStack {
+                        ChapterPage { eventSelection }
+                            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { changeEvent = false } } }
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    if step == .confirmed {
-                        Button("Done") { dismiss() }
-                    } else {
-                        Button("Cancel") { confirmDiscard = true }
-                    }
+                .confirmationDialog("Discard unsaved changes?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+                    Button("Discard changes", role: .destructive) { dismiss() }
+                    Button("Keep planning", role: .cancel) { }
                 }
-            }
-            .confirmationDialog("Discard your unsaved changes?", isPresented: $confirmDiscard, titleVisibility: .visible) {
-                Button("Discard changes", role: .destructive) { dismiss() }
-                Button("Keep planning", role: .cancel) {}
-            }
-        }.tint(ChapterTheme.green).interactiveDismissDisabled(step != .confirmed)
+                .alert("An outing already uses this name", isPresented: $duplicateWarning) {
+                    Button("Edit name", role: .cancel) { step = 1 }
+                    Button("Save anyway") { save(allowDuplicateName: true) }
+                } message: { Text("Use a distinct name to make your plans easier to recognize.") }
+        }.tint(ChapterTheme.green).interactiveDismissDisabled()
     }
-    @ViewBuilder private var stepContent: some View {
-        switch step {
-        case .event:
-            ForEach(CommunityEvent.all) { event in
+    private var eventSelection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            PageHeading(title: "Choose an event", subtitle: "Only upcoming events in \(store.city) are available.")
+            let events = store.cityEvents.filter { !$0.isPast }
+            if events.isEmpty { Text("No upcoming events. Create a listing in Discover or change your city.") }
+            ForEach(events) { event in
                 Button {
-                    if draft.eventID != event.id { draft.meetingTime = "" }
-                    draft.eventID = event.id
+                    if draft.eventID != event.id && !draft.meetingTime.isEmpty {
+                        pendingEvent = event
+                        confirmChange = true
+                    }
+                    else { select(event); changeEvent = false }
                 } label: {
-                    ChoiceCard(title: event.title, detail: "\(event.date) · \(event.startTime) · \(event.priceLabel)", selected: draft.eventID == event.id)
+                    ChoiceCard(title: event.title, detail: "\(event.date) · \(event.startTime)", selected: draft.eventID == event.id)
                 }.buttonStyle(.plain)
             }
-        case .name:
-            InfoCard(title: "Your shared experience", detail: "\(draft.event.title)\n\(draft.event.date) · \(draft.event.time)")
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Outing name").font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
-                TextField("Choose an outing name", text: $draft.name).font(ChapterTheme.label)
-                    .submitLabel(.next).onSubmit { if canContinue { advance() } }.accessibilityIdentifier("outing-name")
-            }.padding(14).background(ChapterTheme.card, in: RoundedRectangle(cornerRadius: 12))
-            Button { draft.name = draft.event.suggestedOutingName } label: {
-                ChoiceCard(title: draft.event.suggestedOutingName, detail: "Use this name")
-            }.buttonStyle(.plain)
-        case .company:
-            person("Maya R.", detail: "New to Dallas · Coffee & art · English")
-            person("Emre K.", detail: "New to Richardson · Food & music\nTurkish & English")
-            InfoCard(title: "You decide who joins", detail: "Choose the people you’d like to meet. Everyone here is open to making new connections.")
-        case .meeting:
-            Button { draft.meetingPoint = "At the venue entrance" } label: {
-                ChoiceCard(title: "At the venue entrance", detail: "Meeting point", selected: !draft.meetingPoint.isEmpty)
-            }.buttonStyle(.plain)
-            let time = draft.event.meetingTime
-            Button { draft.meetingTime = time } label: {
-                ChoiceCard(title: time, detail: "Meet-up time · Dallas local time", selected: draft.meetingTime == time)
-            }.buttonStyle(.plain)
-            InfoCard(title: "Event starts at \(draft.event.startTime)", detail: "All times are Dallas local time. Give yourselves a little time to say hello.")
-        case .transport:
-            ForEach(["Public transit", "Walk", "Car"], id: \.self) { option in
-                Button { draft.transport = option } label: {
-                    ChoiceCard(title: option, detail: transportDetail(option), selected: draft.transport == option)
-                }.buttonStyle(.plain)
+        }
+        .alert("Change event?", isPresented: $confirmChange, presenting: pendingEvent) { event in
+            Button("Change event") {
+                select(event)
+                pendingEvent = nil
+                changeEvent = false
             }
-            Text("Travel times are estimates. Check your route before leaving.").font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
-        case .note:
-            Button { draft.note = "Looking forward to meeting everyone!" } label: {
-                ChoiceCard(title: "Looking forward to meeting everyone!", detail: "Welcome note", selected: !draft.note.isEmpty)
-            }.buttonStyle(.plain)
-            InfoCard(title: "A low-pressure first gathering", detail: "There is no pressure to share your background or speak before you feel ready.")
-        case .settings:
-            FieldCard(label: "Who can see this plan?", value: draft.visibility)
-            Menu {
-                ForEach(["1 day before", "2 hours before", "30 minutes before", "Off"], id: \.self) { value in
-                    Button(value) { draft.reminder = value }
-                }
-            } label: { FieldCard(label: "Group reminder", value: draft.reminder) }
-            InfoCard(title: "No surprises", detail: "Your group, your choice. Keep your plan invite-only and share only what you’re comfortable sharing.")
-        case .review:
-            OutingSummary(outing: draft)
-            Toggle("I have checked the details", isOn: $reviewed).font(ChapterTheme.label).padding(14)
-                .background(ChapterTheme.card, in: RoundedRectangle(cornerRadius: 12)).accessibilityIdentifier("review-details")
-        case .confirmed:
-            InfoCard(title: "✓  \(draft.name)", detail: "Plan ready · Invitations not sent")
-            NavigationLink { OutingDetailView(id: draft.id) } label: { Text("View the plan") }.buttonStyle(ChapterButtonStyle(primary: true))
-            Button("Back to my plans") { store.selectedTab = .plans; dismiss() }.buttonStyle(ChapterButtonStyle())
-            InfoCard(title: "What happens next?", detail: "Review your meeting point and travel details before you go. Invitations have not been sent.")
+            Button("Keep current event", role: .cancel) { pendingEvent = nil }
+        } message: { _ in
+            Text("Your name, guests, meeting place, transport and message will be kept. The meeting time will reset to 15 minutes before the new event. Any previously shared plan will need to be shared again.")
         }
     }
-    private func advance() { if canContinue { step = PlannerStep(rawValue: step.rawValue + 1) ?? .review } }
-    private func goBack() {
-        guard let previous = PlannerStep(rawValue: step.rawValue - 1) else { return }
-        reviewed = false
-        step = previous
-    }
-    private func person(_ name: String, detail: String) -> some View {
-        Button { if draft.people.contains(name) { draft.people.remove(name) } else { draft.people.insert(name) } } label: {
-            ChoiceCard(title: name, detail: detail, selected: draft.people.contains(name))
-        }.buttonStyle(.plain)
-    }
-    private func transportDetail(_ option: String) -> String {
-        switch option {
-        case "Public transit": return draft.eventID == "potluck" ? "Route 883 + 7-minute walk\n25 minutes · Estimated $3 fare" : "Check your route before leaving."
-        case "Walk": return "Check a real route and allow extra time."
-        default: return "Arrange a ride and confirm parking."
+    private var arrangements: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            PageHeading(title: "Meeting arrangements", subtitle: "Meeting place and time are required. Company, transport and message are optional.")
+            InfoCard(title: draft.event.title, detail: "\(draft.event.date) · \(draft.event.time)\n\(draft.event.venue)")
+            Text("Meet-up location (required)").font(ChapterTheme.label)
+            TextField("Venue entrance or a custom meeting point", text: $draft.meetingPoint, axis: .vertical).textFieldStyle(.roundedBorder)
+            DatePicker("Meet-up date and time", selection: meetingDate)
+            Text("Times use your device’s time zone (\(TimeZone.current.abbreviation() ?? "local")). Meet before the event ends.").font(ChapterTheme.small)
+            Picker("Transport (optional)", selection: $draft.transport) {
+                ForEach(["Decide later", "Walk", "Public transit", "Car", "Carpool", "Rideshare", "Other"], id: \.self) { Text($0).tag($0) }
+            }.pickerStyle(.menu)
+            Text("Choose people to invite (optional)").font(ChapterTheme.heading)
+            Text("Sample profiles only. You choose actual recipients in the sharing sheet after saving.").font(ChapterTheme.small)
+            ForEach(["Maya R.", "Emre K.", "Priya S."], id: \.self) { name in
+                Button {
+                    if draft.people.contains(name) { draft.people.remove(name) } else { draft.people.insert(name) }
+                } label: { ChoiceCard(title: name, selected: draft.people.contains(name)) }.buttonStyle(.plain)
+            }
+            Text("\(draft.people.count) selected · Tap again to deselect").font(ChapterTheme.small)
+            Text("Message to your group (optional)").font(ChapterTheme.label)
+            TextField("Looking forward to meeting everyone!", text: $draft.note, axis: .vertical).textFieldStyle(.roundedBorder)
+            Text("Outing name (3–80 characters)").font(ChapterTheme.label)
+            TextField("Outing name", text: $draft.name).textFieldStyle(.roundedBorder).accessibilityIdentifier("outing-name")
+            Button("Use event title") { draft.name = draft.event.title }
+            InfoCard(title: "Sharing and privacy", detail: "Your plan stays on this device until you share it. Only recipients you choose receive the shared message. Event admission must be arranged with the venue.")
+            Text("Reminders · Coming soon. No notifications will be sent.").font(ChapterTheme.small)
         }
+    }
+    private func select(_ event: CommunityEvent) {
+        let changedEvent = draft.eventID != event.id
+        draft.eventID = event.id
+        draft.eventSnapshot = event
+        if draft.name.isEmpty { draft.name = event.title }
+        if draft.meetingPoint.isEmpty { draft.meetingPoint = "At the venue entrance" }
+        if changedEvent || draft.meetingDate == nil {
+            draft.meetingDate = event.startDate.addingTimeInterval(-900)
+            draft.meetingTime = event.meetingTime
+        }
+        if draft.transport.isEmpty { draft.transport = "Decide later" }
+    }
+    private func continuePlanning() {
+        error = ""
+        if draft.event.isPast { error = "Choose an upcoming event. This event has ended."; return }
+        if step == 0 {
+            guard store.cityEvents.contains(where: { $0.id == draft.eventID && !$0.isPast }) else {
+                error = "Choose an upcoming event in your selected city to continue."
+                return
+            }
+            select(draft.event)
+            step = 1
+            return
+        }
+        draft.name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        draft.meetingPoint = draft.meetingPoint.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !(3...80).contains(draft.name.count) { error = "Enter an outing name of 3–80 characters."; return }
+        if draft.meetingPoint.isEmpty { error = "Enter a meeting place to continue."; return }
+        guard let time = draft.meetingDate, time > Date(), time < draft.event.endDate else {
+            error = "Choose a future meeting time before the event ends."; return
+        }
+        if step == 1 { step = 2; return }
+        if store.duplicateName(draft.name, excluding: draft.id) { duplicateWarning = true } else { save() }
+    }
+    private func save(allowDuplicateName: Bool = false) {
+        draft.sharedAt = nil
+        if store.saveOuting(draft, allowDuplicateName: allowDuplicateName) { store.selectedTab = .plans; dismiss() }
+        else { error = "Complete the meeting details and choose an upcoming event before saving." }
     }
 }
 
 struct OutingSummary: View {
     let outing: Outing
     var body: some View {
-        InfoCard(title: outing.event.title, detail: "\(outing.event.date) · \(outing.event.time)\n\(outing.event.venue) · \(outing.event.priceLabel)")
-        Text("Your outing").font(ChapterTheme.heading)
-        DetailRow(label: "Name", value: outing.name)
-        DetailRow(label: "Meet-up location", value: outing.meetingPoint)
-        DetailRow(label: "Meet-up time", value: outing.meetingTime)
-        DetailRow(label: "Transport", value: outing.transport)
-        DetailRow(label: "Welcome note", value: outing.note)
-        DetailRow(label: "Visibility", value: outing.visibility)
-        DetailRow(label: "Reminder", value: outing.reminder)
-        DetailRow(label: "Your group · invitations pending", value: outing.people.isEmpty ? "Just you for now" : outing.people.sorted().joined(separator: "\n"))
+        InfoCard(title: outing.event.title, detail: "\(outing.event.date) · \(outing.event.time)\n\(outing.event.venue), \(outing.event.city) · \(outing.event.priceLabel)")
+        DetailRow(label: "Outing name", value: outing.name)
+        DetailRow(label: "Meeting place", value: outing.meetingPoint)
+        DetailRow(label: "Meeting time", value: outing.meetingDate?.formatted(date: .abbreviated, time: .shortened) ?? outing.meetingTime)
+        DetailRow(label: "Transport", value: outing.transport.isEmpty ? "Decide later" : outing.transport)
+        if !outing.note.isEmpty { DetailRow(label: "Message", value: outing.note) }
+        DetailRow(label: "Invitation status", value: outing.status)
+        DetailRow(label: "Selected sample invitees", value: outing.people.isEmpty ? "Just you" : outing.people.sorted().joined(separator: ", "))
     }
 }
 
@@ -244,31 +231,99 @@ struct OutingDetailView: View {
     let id: UUID
     @State private var draft: Outing?
     @State private var cancel = false
+    @State private var sharing = false
+    @State private var shareError = false
     var body: some View {
         ChapterPage {
             if let outing = store.state.outings.first(where: { $0.id == id }) {
-                PageHeading(eyebrow: "YOUR SHARED OUTING", title: "A first hello, planned.")
+                PageHeading(title: outing.name)
                 OutingSummary(outing: outing)
+                if let sharedAt = outing.sharedAt { Text("Last shared \(sharedAt.formatted()). Delivery and replies are handled in the app you chose.").font(ChapterTheme.small) }
+                Button("Share invitations", systemImage: "square.and.arrow.up") { sharing = true }
+                    .buttonStyle(ChapterButtonStyle(primary: true)).disabled(outing.event.isPast)
+                Text("Choose actual recipients in Messages, Mail or another app. Sample invitees are not contacted automatically.").font(ChapterTheme.small)
                 NavigationLink { CalendarPreview(outing: outing) } label: { Text("Add to calendar") }.buttonStyle(ChapterButtonStyle())
-                Button("Edit arrangements") { draft = outing }.buttonStyle(ChapterButtonStyle())
-                Button("Cancel outing") { cancel = true }.buttonStyle(ChapterButtonStyle(quiet: true))
-                Text("Your plan is ready to review. Invitations have not been sent.").font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
+                Button("Edit arrangements") { draft = outing }.buttonStyle(ChapterButtonStyle()).disabled(outing.event.isPast)
+                Button("Cancel outing", role: .destructive) { cancel = true }.buttonStyle(ChapterButtonStyle(quiet: true))
+                if outing.event.isPast { Text("This event has ended.") }
             }
-        }.navigationTitle("Your outing")
+        }.navigationTitle("Outing details")
             .sheet(item: $draft) { OutingPlanner(initial: $0, editing: true) }
+            .sheet(isPresented: $sharing) {
+                if let outing = store.state.outings.first(where: { $0.id == id }) {
+                    InvitationShareSheet(text: outing.invitationText) { completed, failed in
+                        if completed { store.markShared(id) }
+                        shareError = failed
+                        sharing = false
+                    }
+                }
+            }
+            .alert("Invitation could not be shared", isPresented: $shareError) { Button("OK", role: .cancel) {} }
+                message: { Text("Try another sharing app or check its connection.") }
             .confirmationDialog("Cancel this outing?", isPresented: $cancel, titleVisibility: .visible) {
                 Button("Cancel outing", role: .destructive) { store.cancelOuting(id); dismiss() }
-                Button("Keep outing", role: .cancel) { }
             }
     }
 }
 
+struct InvitationShareSheet: UIViewControllerRepresentable {
+    let text: String
+    let completion: (Bool, Bool) -> Void
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let controller = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+        controller.completionWithItemsHandler = { activity, completed, _, error in
+            let shared = completed && error == nil && activity != .copyToPasteboard && activity != .saveToCameraRoll
+            completion(shared, error != nil)
+        }
+        return controller
+    }
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+}
+
 struct CalendarPreview: View {
+    @Environment(\.dismiss) private var dismiss
     let outing: Outing
+    @State private var editing = false
+    @State private var added = false
     var body: some View {
         ChapterPage {
-            PageHeading(eyebrow: "CALENDAR PREVIEW", title: "A date for your next chapter.", subtitle: "Check the event details before adding them to your calendar.")
-            InfoCard(title: outing.event.date, detail: "\(outing.event.title)\n\(outing.event.time) · \(outing.event.venue)\nCalendar entry not added yet.")
-        }.navigationTitle("Calendar preview")
+            PageHeading(title: "Add to calendar", subtitle: "Review the event in Apple’s calendar editor, then tap Add to save it.")
+            InfoCard(title: outing.event.title, detail: "\(outing.event.date) · \(outing.event.time)\n\(outing.event.venue)")
+            if added { InfoCard(title: "Added to calendar", detail: "The event was saved using the calendar editor.") }
+            Button(added ? "Added to calendar" : "Add to calendar") { editing = true }
+                .buttonStyle(ChapterButtonStyle(primary: true)).disabled(added || outing.event.isPast)
+            Button("Done") { dismiss() }.buttonStyle(ChapterButtonStyle())
+        }.navigationTitle("Calendar")
+            .sheet(isPresented: $editing) {
+                CalendarEventEditor(outing: outing) { saved in added = saved; editing = false }
+            }
+    }
+}
+
+struct CalendarEventEditor: UIViewControllerRepresentable {
+    let outing: Outing
+    let completion: (Bool) -> Void
+    func makeCoordinator() -> Coordinator { Coordinator(completion: completion) }
+    func makeUIViewController(context: Context) -> EKEventEditViewController {
+        let controller = EKEventEditViewController()
+        let eventStore = EKEventStore()
+        let event = EKEvent(eventStore: eventStore)
+        event.title = outing.event.title
+        event.location = outing.event.venue + ", " + outing.event.city
+        event.startDate = outing.event.startDate
+        event.endDate = outing.event.endDate
+        event.notes = outing.invitationText
+        controller.eventStore = eventStore
+        controller.event = event
+        controller.editViewDelegate = context.coordinator
+        return controller
+    }
+    func updateUIViewController(_ uiViewController: EKEventEditViewController, context: Context) {}
+    final class Coordinator: NSObject, EKEventEditViewDelegate {
+        let completion: (Bool) -> Void
+        init(completion: @escaping (Bool) -> Void) { self.completion = completion }
+        func eventEditViewController(_ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction) {
+            completion(action == .saved)
+        }
     }
 }

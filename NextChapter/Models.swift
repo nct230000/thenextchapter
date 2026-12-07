@@ -1,13 +1,13 @@
 import Foundation
 import Observation
 
-enum EventSize: String, CaseIterable {
+enum EventSize: String, CaseIterable, Codable {
     case small = "Small group"
     case medium = "Medium group"
     case large = "Large group"
 }
 
-struct CommunityEvent: Identifiable, Hashable {
+struct CommunityEvent: Identifiable, Hashable, Codable {
     let id: String
     let title: String
     let category: String
@@ -84,10 +84,39 @@ struct CommunityEvent: Identifiable, Hashable {
         description: "Bring your children to storytime and chat with other parents.",
         arrivalInfo: "Children's corner of library · Low volume please", suggestedOutingName: "Children's Storytime at the Library")
 
-    static let all = [potluck, coffee, bingo, walk, brunch, puzzles, storytime]
+    var city = "Richardson"
+    var isUserCreated = false
+    static let archived = [potluck, coffee, bingo, walk, brunch, puzzles, storytime]
+    // Keep the original listings available to previously saved events and outings.
+    static let upcomingSamples: [CommunityEvent] = archived.enumerated().map { index, event in
+        CommunityEvent(id: event.id + "-dec2026", title: event.title, category: event.category,
+            day: 20261205 + index, startMinute: event.startMinute, duration: event.duration,
+            venue: event.venue, distance: event.distance, commuteMinutes: event.commuteMinutes,
+            price: event.price, size: event.size, ageGroup: event.ageGroup, tags: event.tags,
+            languages: event.languages, newcomers: event.newcomers, description: event.description,
+            arrivalInfo: event.arrivalInfo, suggestedOutingName: event.suggestedOutingName)
+    }
+    static let all = archived + upcomingSamples
     static let calendar = Calendar(identifier: .gregorian)
     static func find(_ id: String) -> CommunityEvent { all.first { $0.id == id } ?? potluck }
 
+    var startDate: Date {
+        calendarDate(year: day / 10000, month: day / 100 % 100, day: day % 100, minute: startMinute)
+    }
+    var endDate: Date { startDate.addingTimeInterval(Double(duration * 60)) }
+    var isPast: Bool { endDate <= Date() }
+    var travelLabel: String {
+        guard !isUserCreated else { return "Travel estimate unavailable · Check your route" }
+        return String(format: "%.1f miles · ~%d min driving from central Richardson (sample)", distance, commuteMinutes ?? 0)
+    }
+    var interests: Set<String> {
+        var values = Set(tags)
+        if category.contains("Food") || tags.contains("Brunch") { values.insert("Food") }
+        if category.contains("Games") { values.insert("Games") }
+        if tags.contains("Outdoors") { values.insert("Outdoors") }
+        if tags.contains("Parents") { values.insert("Family") }
+        return values
+    }
     var eventDate: Date {
         calendarDate(year: day / 10000, month: day / 100 % 100, day: day % 100, minute: 12 * 60)
     }
@@ -134,21 +163,34 @@ struct Preferences: Codable, Equatable {
         try values.encode(budget, forKey: .budget)
     }
 
-    var matches: [CommunityEvent] {
-        let maximumDistance = Double(distance.split(separator: " ").first ?? "") ?? 10
+    var selectedInterests: Set<String> {
+        get { interest == "Choose interests" || interest == "No preference" ? [] : Set(interest.components(separatedBy: " · ")) }
+        set { interest = newValue.isEmpty ? "Choose interests" : newValue.sorted().joined(separator: " · ") }
+    }
+    func matches(in events: [CommunityEvent]) -> [CommunityEvent] {
+        let maximumDistance = Double(distance.split(separator: " ").first ?? "")
         let maximumPrice = budget == "Free only" ? 0 : budget.split(separator: "$").dropFirst().first.flatMap { Int($0) }
-        let nearbyEvents = CommunityEvent.all.filter { event in
-            event.distance <= maximumDistance && (maximumPrice.map { event.price <= $0 } ?? true)
-        }
-        if interest == "Food" || language == "Turkish" || culture == "Turkish" { return nearbyEvents.filter { $0.id == "potluck" } }
-        if interest == "Coffee" { return nearbyEvents.filter { $0.id == "coffee" } }
-        return nearbyEvents
+        return events.filter { event in
+            !event.isPast && (maximumDistance.map { !event.isUserCreated && event.distance <= $0 } ?? true)
+                && (maximumPrice.map { event.price <= $0 } ?? true)
+                && (language == "Any language" || event.languages.localizedStandardContains(language))
+                && (culture == "No preference" || event.languages.localizedStandardContains(culture) || event.tags.contains(culture))
+                && (selectedInterests.isEmpty || !selectedInterests.isDisjoint(with: event.interests))
+        }.sorted { $0.startDate < $1.startDate }
+    }
+    var matches: [CommunityEvent] { matches(in: CommunityEvent.all) }
+    func reasons(for event: CommunityEvent) -> String {
+        var reasons = [event.priceLabel, event.languages + " spoken"]
+        if !event.isUserCreated { reasons.append(String(format: "%.1f miles from central Richardson", event.distance)) }
+        reasons += selectedInterests.intersection(event.interests).sorted()
+        if culture != "No preference", event.languages.contains(culture) { reasons.append(culture + " cultural connection") }
+        return reasons.joined(separator: " · ")
     }
 }
 
 struct Outing: Identifiable, Codable, Equatable {
     var id = UUID()
-    var eventID = "potluck"
+    var eventID = "potluck-dec2026"
     var name = ""
     var people: Set<String> = []
     var meetingPoint = ""
@@ -157,10 +199,20 @@ struct Outing: Identifiable, Codable, Equatable {
     var note = ""
     var visibility = "Invite-only"
     var reminder = "1 day before"
-    var event: CommunityEvent { CommunityEvent.find(eventID) }
+    var eventSnapshot: CommunityEvent?
+    var meetingDate: Date?
+    var sharedAt: Date?
+    var event: CommunityEvent { eventSnapshot ?? CommunityEvent.find(eventID) }
+    var status: String {
+        if sharedAt != nil { return "Plan shared · replies not tracked" }
+        return people.isEmpty ? "Just you" : "Selected invitees · not sent"
+    }
+    var invitationText: String {
+        "Join me for \(name)!\n\(event.title)\n\(event.date) · \(event.time)\n\(event.venue), \(event.city)\nMeet at \(meetingPoint), \(meetingTime).\nTransport: \(transport)\n\(note)\nPlease reply to the sender to coordinate. This message does not reserve event admission."
+    }
     var isComplete: Bool {
-        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-        !meetingPoint.isEmpty && !meetingTime.isEmpty && !transport.isEmpty && !note.isEmpty
+        (3...80).contains(name.trimmingCharacters(in: .whitespacesAndNewlines).count) &&
+        !meetingPoint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !meetingTime.isEmpty && name.count <= 80
     }
 }
 
@@ -170,6 +222,10 @@ struct DemoState: Codable {
     var reminders: [String: String] = [:]
     var preferences = Preferences()
     var outings: [Outing] = []
+    var city: String?
+    var customEvents: [CommunityEvent]?
+    var displayName: String?
+    var bio: String?
 }
 
 @Observable final class AppStore {
@@ -185,6 +241,23 @@ struct DemoState: Codable {
             state = decoded
         } else { state = DemoState() }
     }
+    var city: String { state.city ?? "Richardson" }
+    var events: [CommunityEvent] { CommunityEvent.all + (state.customEvents ?? []) }
+    var cityEvents: [CommunityEvent] { events.filter { $0.city.localizedCaseInsensitiveCompare(city) == .orderedSame } }
+    func setCity(_ city: String) {
+        state.city = city.trimmingCharacters(in: .whitespacesAndNewlines)
+        persist()
+    }
+    func setProfile(name: String, bio: String) { state.displayName = name; state.bio = bio; persist() }
+    func addEvent(_ event: CommunityEvent) { state.customEvents = (state.customEvents ?? []) + [event]; persist() }
+    func markShared(_ id: UUID) {
+        guard let index = state.outings.firstIndex(where: { $0.id == id }) else { return }
+        state.outings[index].sharedAt = Date()
+        persist()
+    }
+    func duplicateName(_ name: String, excluding id: UUID) -> Bool {
+        state.outings.contains { $0.id != id && $0.name.localizedCaseInsensitiveCompare(name.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame }
+    }
     private func persist() {
         if let data = try? JSONEncoder().encode(state) { defaults.set(data, forKey: key) }
     }
@@ -193,13 +266,16 @@ struct DemoState: Codable {
         persist()
     }
     func toggleJoined(_ id: String) {
+        guard state.joined.contains(id) || events.contains(where: { $0.id == id && !$0.isPast }) else { return }
         if state.joined.contains(id) { state.joined.remove(id) } else { state.joined.insert(id) }
         persist()
     }
     func setReminder(_ value: String, for id: String) { state.reminders[id] = value; persist() }
     func setPreferences(_ value: Preferences) { state.preferences = value; persist() }
-    @discardableResult func saveOuting(_ outing: Outing) -> Bool {
-        guard outing.isComplete else { return false }
+    @discardableResult func saveOuting(_ outing: Outing, allowDuplicateName: Bool = false) -> Bool {
+        guard outing.isComplete, !outing.event.isPast,
+              allowDuplicateName || !duplicateName(outing.name, excluding: outing.id) else { return false }
+        if let meeting = outing.meetingDate, meeting <= Date() || meeting >= outing.event.endDate { return false }
         if let index = state.outings.firstIndex(where: { $0.id == outing.id }) {
             state.outings[index] = outing
         } else { state.outings.append(outing) }
@@ -211,7 +287,7 @@ struct DemoState: Codable {
 }
 
 enum AppTab: String, CaseIterable { case discover = "Discover", saved = "Saved", plans = "Plans", profile = "Profile"
-    var glyph: String { switch self { case .discover: "◈"; case .saved: "♡"; case .plans: "▦"; case .profile: "○" } }
+    var glyph: String { switch self { case .discover: "magnifyingglass"; case .saved: "heart"; case .plans: "calendar"; case .profile: "person.crop.circle" } }
 }
 enum EventFilter: String, CaseIterable, Identifiable {
     case all = "All nearby events", free = "Free & indoors this weekend", food = "Food & culture"
@@ -234,6 +310,9 @@ struct DiscoveryFilters: Equatable {
         case at = "At", before = "Before", after = "After"
     }
 
+    var language = ""
+    var interest = ""
+    var includePast = false
     var search = ""
     var size: EventSize?
     var ageGroup = ""
@@ -252,17 +331,22 @@ struct DiscoveryFilters: Equatable {
         let minute = time.map { calendar.component(.hour, from: $0) * 60 + calendar.component(.minute, from: $0) }
         return events.filter { event in
             let searchable = [event.title, event.venue, event.category] + event.tags
-            return (query.isEmpty || searchable.contains { $0.localizedStandardContains(query) })
+            return (includePast || !event.isPast)
+                && (language.isEmpty || event.languages.localizedStandardContains(language))
+                && (interest.isEmpty || event.interests.contains(interest))
+                && (query.isEmpty || searchable.contains { $0.localizedStandardContains(query) })
                 && (size == nil || event.size == size)
                 && (ageGroup.isEmpty || event.ageGroup == ageGroup)
                 && (category.isEmpty || event.category == category)
                 && (tag.isEmpty || event.tags.contains(tag))
-                && (maximumDistance.map { event.distance <= Double($0) } ?? true)
+                && (maximumDistance.map { (event.isUserCreated ? false : event.distance <= Double($0)) } ?? true)
                 && (maximumPrice.map { event.price <= $0 } ?? true)
                 && (date.map { calendar.isDate($0, inSameDayAs: event.eventDate) } ?? true)
                 && (minute.map { matchesTime(event.startMinute, $0) } ?? true)
         }.sorted { first, second in
-            if sort == .distance && first.distance != second.distance { return first.distance < second.distance }
+            let firstDistance = first.isUserCreated ? Double.infinity : first.distance
+            let secondDistance = second.isUserCreated ? Double.infinity : second.distance
+            if sort == .distance && firstDistance != secondDistance { return firstDistance < secondDistance }
             if sort == .price && first.price != second.price { return first.price < second.price }
             return (first.day, first.startMinute) < (second.day, second.startMinute)
         }
@@ -296,8 +380,8 @@ enum PreferenceField: String, Identifiable {
         switch self {
         case .culture: ["Turkish", "No preference"]
         case .language: ["Turkish", "English", "Any language"]
-        case .interest: ["Food", "Coffee", "Choose interests"]
-        case .distance: ["10 miles", "15 miles", "20 miles"]
+        case .interest: ["Food", "Coffee", "Games", "Outdoors", "Family", "Music", "Art"]
+        case .distance: ["Any distance", "10 miles", "15 miles", "20 miles"]
         case .budget: ["Free only", "Up to $10", "Up to $20", "Up to $50", "Any price"]
         }
     }
