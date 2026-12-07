@@ -18,16 +18,13 @@ struct RootView: View {
                     Group {
                         switch tab {
                         case .discover: DiscoverView(selectedTab: $store.selectedTab)
-                        case .saved: SavedView(selectedTab: $store.selectedTab)
+                        case .saved: SavedView()
                         case .plans: PlansView()
                         case .profile: ProfileView(selectedTab: $store.selectedTab, goToDiscoverHome: goToDiscoverHome)
                         }
                     }
                     .toolbar {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Text(tab == .discover ? "tnc" : "the next chapter.")
-                                .font(ChapterTheme.label).foregroundStyle(ChapterTheme.ink)
-                        }
+                        homeBranding
                         ToolbarItem(placement: .principal) {
                             Menu {
                                 Picker("City", selection: Binding(get: { store.city }, set: { store.setCity($0) })) {
@@ -71,6 +68,29 @@ struct RootView: View {
         }.tint(ChapterTheme.green).font(ChapterTheme.body)
             .toolbarBackground(ChapterTheme.card, for: .tabBar)
             .toolbarBackground(.visible, for: .tabBar)
+    }
+
+    @ToolbarContentBuilder
+    private var homeBranding: some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            ToolbarItem(placement: .topBarLeading) { homeButton }
+                .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .topBarLeading) { homeButton }
+        }
+    }
+
+    private var homeButton: some View {
+        Button(action: goToDiscoverHome) {
+            Text("tnc")
+                .font(ChapterTheme.label)
+                .foregroundStyle(ChapterTheme.ink)
+                .fixedSize()
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Discover home")
     }
 
     private func goToDiscoverHome() {

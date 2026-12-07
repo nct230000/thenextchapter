@@ -106,7 +106,7 @@ struct EventCard: View {
             Text(event.venue + " · " + event.city).font(ChapterTheme.body)
             Text(event.priceLabel).font(ChapterTheme.label)
             PreferenceBadges(values: [event.languages] + event.tags)
-            Text(event.isUserCreated ? "Locally created event" : "\(event.newcomers) sample newcomer attendees")
+            Text(event.isUserCreated ? "Locally created event" : "\(event.newcomers) newcomer attendees")
                 .font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
             Label("View details", systemImage: "chevron.right").font(ChapterTheme.small)
         }.frame(maxWidth: .infinity, alignment: .leading).padding(16)

@@ -175,11 +175,14 @@ struct EventDetailView: View {
     @State private var removed = false
     var body: some View {
         ChapterPage {
-            PageHeading(title: event.title)
-            Text("\(event.date) · \(event.time)").font(ChapterTheme.heading)
+            HStack(alignment: .top, spacing: 12) {
+                PageHeading(title: event.title)
+                Spacer(minLength: 0)
+                EventStatusBadge(isPast: event.isPast).fixedSize()
+            }
+            Text("\(event.eventDate.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())) · \(event.time)").font(ChapterTheme.heading)
             PreferenceBadges(values: [event.priceLabel, event.category, event.languages])
             Text(event.venue + " · " + event.city).font(ChapterTheme.label)
-            EventStatusBadge(isPast: event.isPast)
             InfoCard(title: "Distance & travel", detail: event.travelLabel)
             Text(event.description)
             InfoCard(title: "Arrival", detail: event.arrivalInfo)
@@ -189,54 +192,83 @@ struct EventDetailView: View {
             }.buttonStyle(ChapterButtonStyle()).accessibilityIdentifier("save-event")
             if removed { Button("Undo removal") { store.toggleSaved(event.id); removed = false } }
             if store.state.joined.contains(event.id) {
-                Label(event.isPast ? "Marked as attended" : "You’re going", systemImage: "checkmark.circle.fill")
-                    .font(ChapterTheme.label)
-                Button("Leave event", role: .destructive) { leave = true }.buttonStyle(ChapterButtonStyle(quiet: true))
+                Button {
+                    leave = true
+                } label: {
+                    Label(event.isPast ? "Marked as attended · Remove" : "You’re going · Leave event", systemImage: "checkmark.circle.fill")
+                }
+                .buttonStyle(ChapterButtonStyle())
             } else {
                 Button("Mark as attending") { store.toggleJoined(event.id) }
                     .buttonStyle(ChapterButtonStyle(primary: true)).disabled(event.isPast).accessibilityIdentifier("join-event")
             }
-            Button("Plan an outing") { planning = true }.buttonStyle(ChapterButtonStyle()).disabled(event.isPast)
-            NavigationLink { AttendeesView(event: event) } label: { Text("View sample attendees") }
+            Button("Plan an outing", systemImage: "calendar") { planning = true }.buttonStyle(ChapterButtonStyle()).disabled(event.isPast)
+            NavigationLink { AttendeesView(event: event) } label: { Text("View attendees") }
                 .buttonStyle(ChapterButtonStyle(quiet: true))
-            Text("Attendance is saved locally. Reserve admission with the venue.")
-                .font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
         }.navigationTitle("Event details")
             .sheet(isPresented: $planning) { OutingPlanner(initial: Outing(eventID: event.id, eventSnapshot: event)) }
-            .confirmationDialog("Leave \(event.title)?", isPresented: $leave, titleVisibility: .visible) {
+            .alert("Leave \(event.title)?", isPresented: $leave) {
                 Button("Leave event", role: .destructive) { store.toggleJoined(event.id) }
+                Button("Cancel", role: .cancel) {}
             }
     }
 }
 
 struct SavedView: View {
     @Environment(AppStore.self) private var store
-    @Binding var selectedTab: AppTab
     @State private var removedEvent: CommunityEvent?
+    @State private var showPast = false
+
     var body: some View {
+        let events = store.events.filter { showPast || !$0.isPast }.sorted { $0.startDate < $1.startDate }
+        let attending = events.filter { store.state.joined.contains($0.id) }
+        let favorites = events.filter { store.state.saved.contains($0.id) }
         ChapterPage {
-            PageHeading(title: "Saved & attending", subtitle: "Saved is your shortlist. Attending records your intent to go. Group arrangements are in Plans.")
+            PageHeading(title: "Saved & attending")
+            Button {
+                showPast.toggle()
+            } label: {
+                Label(showPast ? "Hide past items" : "Show past items",
+                      systemImage: showPast ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+            }
+            .buttonStyle(.bordered).buttonBorderShape(.capsule)
+            .accessibilityValue(showPast ? "Past items included" : "Upcoming items only")
             if let removedEvent {
-                Button("Undo removing \(removedEvent.title)") { store.toggleSaved(removedEvent.id); self.removedEvent = nil }
+                Button("Undo removing \(removedEvent.title)") {
+                    store.toggleSaved(removedEvent.id)
+                    self.removedEvent = nil
+                }
             }
             Text("Attending").font(ChapterTheme.heading)
-            let attending = store.events.filter { store.state.joined.contains($0.id) }.sorted { $0.startDate < $1.startDate }
-            if attending.isEmpty { Text("Mark an event as attending to find it here.") }
+            if attending.isEmpty { Text(showPast ? "No attending events." : "No upcoming attending events.") }
             ForEach(attending) { EventListing(event: $0) }
-            Text("Saved for later").font(ChapterTheme.heading)
-            let saved = store.events.filter { store.state.saved.contains($0.id) }.sorted { $0.startDate < $1.startDate }
-            if saved.isEmpty { Text("Tap the heart on an event card to save it here.") }
-            ForEach(saved) { event in
-                VStack(alignment: .leading, spacing: 8) {
-                    NavigationLink { EventDetailView(event: event) } label: { EventCard(event: event) }.buttonStyle(.plain)
-                    HStack {
-                        NavigationLink { ReminderView(event: event) } label: { Label("Reminders · Coming soon", systemImage: "bell") }
-                        Spacer()
-                        Button("Remove") { store.toggleSaved(event.id); removedEvent = event }
-                    }.font(ChapterTheme.small).padding(12)
-                }.background(ChapterTheme.card, in: RoundedRectangle(cornerRadius: 12))
+            Text("Favorites").font(ChapterTheme.heading)
+            if favorites.isEmpty { Text(showPast ? "No favorites yet." : "No upcoming favorites.") }
+            ForEach(favorites) { event in
+                HStack(spacing: 8) {
+                    NavigationLink { EventDetailView(event: event) } label: {
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(event.title).font(ChapterTheme.label)
+                                Text("\(event.date) · \(event.startTime)").font(ChapterTheme.small)
+                                Text(event.venue).font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
+                            }
+                            Spacer(minLength: 4)
+                            if event.isPast { EventStatusBadge(isPast: true) }
+                            Image(systemName: "chevron.right").font(.caption).accessibilityHidden(true)
+                        }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).accessibilityHint("Open event details")
+                    Button {
+                        store.toggleSaved(event.id)
+                        removedEvent = event
+                    } label: {
+                        Image(systemName: "heart.fill").frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.plain).accessibilityLabel("Remove favorite: " + event.title)
+                }
+                .padding(12).background(ChapterTheme.card, in: RoundedRectangle(cornerRadius: 12))
             }
-            Button("Discover events") { selectedTab = .discover }.buttonStyle(ChapterButtonStyle(primary: true))
         }
     }
 }
@@ -259,11 +291,11 @@ struct AttendeesView: View {
     @State private var planning = false
     var body: some View {
         ChapterPage {
-            PageHeading(title: "Sample attendees", subtitle: "These example profiles demonstrate group planning. They do not represent live attendance.")
+            PageHeading(title: "Attendees")
             ChoiceCard(title: "Maya R.", detail: "Coffee & art · English")
             ChoiceCard(title: "Emre K.", detail: "Food & music · Turkish & English")
             ChoiceCard(title: "Priya S.", detail: "Music & cooking · English")
-            Button("Plan an outing") { planning = true }.buttonStyle(ChapterButtonStyle(primary: true)).disabled(event.isPast)
+            Button("Plan an outing", systemImage: "calendar") { planning = true }.buttonStyle(ChapterButtonStyle(primary: true)).disabled(event.isPast)
         }.navigationTitle("Attendees")
             .sheet(isPresented: $planning) { OutingPlanner(initial: Outing(eventID: event.id, eventSnapshot: event)) }
     }
@@ -301,9 +333,8 @@ struct CreateEventView: View {
                     Stepper("Price $\(price)", value: $price, in: 0...500)
                 }
                 Section("Optional arrival details") { TextField("Meeting point, parking and accessibility", text: $arrival, axis: .vertical) }
-                Section {
-                    Text("This creates a listing on this device. Other people can read its details when you share an outing, but public publishing and online sign-up are unavailable.")
-                    if !error.isEmpty { Text(error).foregroundStyle(.red) }
+                if !error.isEmpty {
+                    Section { Text(error).foregroundStyle(.red) }
                 }
             }.navigationTitle("Create an event").navigationBarTitleDisplayMode(.inline)
                 .onAppear { city = AppStore.cities.contains(store.city) ? store.city : "Richardson" }
