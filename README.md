@@ -38,10 +38,10 @@ These screenshots show the earlier prototype. The current controls and planner f
 ### Plan an outing
 
 1. Choose an upcoming event. Starting from an event detail page preselects it and opens arrangements directly.
-2. Enter a meeting place and date/time. The default is the venue entrance, 15 minutes before the event. Transport, sample companions and your message are optional. Choose a name of 3–80 characters, or use the event title.
-3. Continue to review, edit any details as needed, and tap **Confirm outing**. Duplicate names produce a warning with an explicit option to keep the name.
+2. Check the prefilled outing name, meeting place and date/time in **The essentials**. The default is the venue entrance, 15 minutes before the event. Names must be 3–80 characters. Expand **A few extras** to add optional sample companions, transport or a message.
+3. Tap **Review outing**, check the summary, then tap **Create outing** (or **Save changes** when editing). Duplicate names produce a warning with an explicit option to keep the name.
 
-Back and the earlier-step buttons preserve your answers. **Change event** appears below Continue. Changing to another event asks for confirmation before resetting the meeting time and retains other answers. Cancel asks before discarding unsaved changes.
+The progress bar shows the current step and its title. Back preserves your answers. The next action stays at the bottom of the screen, with **Change event** beneath it after event selection. Changing to another event asks for confirmation before resetting the meeting time and retains other answers. Cancel asks before discarding unsaved changes.
 
 Open a confirmed plan and tap **Share invitations** to choose actual recipients in the system sharing sheet. The app records a successful share, while delivery and replies happen in the chosen messaging app. Sample profiles are examples and are not contacted automatically.
 

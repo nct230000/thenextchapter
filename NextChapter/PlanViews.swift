@@ -76,6 +76,7 @@ struct OutingPlanner: View {
     @State private var confirmDiscard = false
     @State private var duplicateWarning = false
     @State private var error = ""
+    @State private var showExtras = false
     let editing: Bool
     init(initial: Outing, editing: Bool = false) {
         var draft = initial
@@ -101,33 +102,23 @@ struct OutingPlanner: View {
             ScrollViewReader { proxy in
                 ChapterPage {
                     Color.clear.frame(height: 0).id("top")
-                    HStack {
-                        ForEach(0..<3) { index in
-                            Button(["Event", "Arrangements", "Review"][index]) {
-                                if index < step { step = index; error = "" }
-                            }.disabled(index >= step).buttonStyle(.bordered)
-                        }
-                    }
-                    ProgressView(value: Double(step + 1), total: 3).tint(ChapterTheme.green)
+                    stepIndicator
                     if step == 0 { eventSelection }
                     if step == 1 { arrangements }
                     if step == 2 {
-                        PageHeading(title: "Review your outing")
-                        OutingSummary(outing: draft)
-                        Button("Edit arrangements") { step = 1 }.buttonStyle(ChapterButtonStyle())
+                        review
                     }
-                    if !error.isEmpty { Text(error).foregroundStyle(.red).accessibilityIdentifier("planner-error") }
-                    Button(step == 2 ? (editing ? "Save changes" : "Confirm outing") : "Continue") { continuePlanning() }
-                        .buttonStyle(ChapterButtonStyle(primary: true)).accessibilityIdentifier("planner-continue")
-                    if step > 0 {
-                        Button("Change event") { changeEvent = true }.buttonStyle(ChapterButtonStyle())
-                    }
-                }.onChange(of: step) { _, _ in proxy.scrollTo("top", anchor: .top) }
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: step) { _, _ in proxy.scrollTo("top", anchor: .top) }
+                .safeAreaInset(edge: .bottom, spacing: 0) { plannerActions }
             }.navigationTitle(editing ? "Edit outing" : "Plan an outing").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button("Back", systemImage: "chevron.backward") {
-                            if step == 0 { confirmDiscard = true } else { step -= 1; error = "" }
+                        if step > 0 {
+                            Button("Back", systemImage: "chevron.backward") {
+                                step -= 1; error = ""
+                            }
                         }
                     }
                     ToolbarItem(placement: .topBarTrailing) { Button("Cancel") { confirmDiscard = true } }
@@ -138,7 +129,7 @@ struct OutingPlanner: View {
                             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { changeEvent = false } } }
                     }
                 }
-                .confirmationDialog("Discard unsaved changes?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+                .alert("Discard unsaved changes?", isPresented: $confirmDiscard) {
                     Button("Discard changes", role: .destructive) { dismiss() }
                     Button("Keep planning", role: .cancel) { }
                 }
@@ -148,6 +139,72 @@ struct OutingPlanner: View {
                 } message: { Text("Use a distinct name to make your plans easier to recognize.") }
         }.tint(ChapterTheme.green).interactiveDismissDisabled()
     }
+    private var stepIndicator: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(["Choose an event", "Meeting details", "Review your outing"][step])
+                    .font(ChapterTheme.label)
+                Spacer(minLength: 8)
+                Text("Step \(step + 1) of 3")
+                    .font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
+            }
+            ProgressView(value: Double(step + 1), total: 3)
+                .tint(ChapterTheme.green)
+                .animation(.easeInOut(duration: 0.25), value: step)
+                .accessibilityLabel(["Choose an event", "Meeting details", "Review your outing"][step])
+                .accessibilityValue("Step \(step + 1) of 3")
+        }
+    }
+
+    private var plannerActions: some View {
+        VStack(spacing: 10) {
+            if !error.isEmpty {
+                Label(error, systemImage: "exclamationmark.circle")
+                    .font(ChapterTheme.small).foregroundStyle(.red)
+                    .accessibilityIdentifier("planner-error")
+            }
+            Button(step == 2 ? (editing ? "Save changes" : "Create outing") : (step == 1 ? "Review outing" : "Continue")) { continuePlanning() }
+                .buttonStyle(ChapterButtonStyle(primary: true)).accessibilityIdentifier("planner-continue")
+            if step > 0 {
+                Button("Change event") { changeEvent = true }
+                    .font(ChapterTheme.label).frame(minHeight: 36)
+            }
+        }
+        .frame(maxWidth: 560).padding(.horizontal, 24).padding(.vertical, 12)
+        .frame(maxWidth: .infinity).background(ChapterTheme.cream)
+        .overlay(alignment: .top) { Divider().overlay(ChapterTheme.green.opacity(0.08)) }
+    }
+
+    private var selectedEvent: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(draft.event.title).font(ChapterTheme.heading)
+            Label("\(draft.event.date) · \(draft.event.time)", systemImage: "calendar")
+            Label(draft.event.venue, systemImage: "mappin.and.ellipse")
+        }.font(ChapterTheme.small).chapterCard()
+    }
+
+    private var review: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            PageHeading(title: "Ready to make a plan?", subtitle: "Check the details. You can share your outing after saving.")
+            selectedEvent
+            VStack(alignment: .leading, spacing: 14) {
+                Text(draft.name).font(ChapterTheme.heading)
+                Divider()
+                Label(draft.meetingDate?.formatted(date: .abbreviated, time: .shortened) ?? draft.meetingTime, systemImage: "clock")
+                Label(draft.meetingPoint, systemImage: "mappin.and.ellipse")
+                if !draft.people.isEmpty {
+                    Label(draft.people.sorted().joined(separator: ", "), systemImage: "person.2")
+                }
+                if !draft.transport.isEmpty && draft.transport != "Decide later" {
+                    Label(draft.transport, systemImage: "figure.walk")
+                }
+                if !draft.note.isEmpty { Divider(); Text(draft.note).foregroundStyle(ChapterTheme.muted) }
+                Button("Edit details", systemImage: "pencil") { step = 1 }
+                    .font(ChapterTheme.label).frame(minHeight: 44)
+            }.font(ChapterTheme.small).chapterCard()
+        }
+    }
+
     private var eventSelection: some View {
         VStack(alignment: .leading, spacing: 12) {
             PageHeading(title: "Choose an event", subtitle: "Only upcoming events in \(store.city) are available.")
@@ -177,31 +234,56 @@ struct OutingPlanner: View {
         }
     }
     private var arrangements: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            PageHeading(title: "Meeting arrangements", subtitle: "Meeting place and time are required. Company, transport and message are optional.")
-            InfoCard(title: draft.event.title, detail: "\(draft.event.date) · \(draft.event.time)\n\(draft.event.venue)")
-            Text("Meet-up location (required)").font(ChapterTheme.label)
-            TextField("Venue entrance or a custom meeting point", text: $draft.meetingPoint, axis: .vertical).chapterInput()
-            DatePicker("Meet-up date and time", selection: meetingDate).chapterCard()
-            Text("Times use your device’s time zone (\(TimeZone.current.abbreviation() ?? "local")). Meet before the event ends.").font(ChapterTheme.small)
-            Picker("Transport (optional)", selection: $draft.transport) {
-                ForEach(["Decide later", "Walk", "Public transit", "Car", "Carpool", "Rideshare", "Other"], id: \.self) { Text($0).tag($0) }
-            }.pickerStyle(.menu).chapterCard()
-            Text("Choose people to invite (optional)").font(ChapterTheme.heading)
-            Text("Sample profiles only. You choose actual recipients in the sharing sheet after saving.").font(ChapterTheme.small)
-            ForEach(["Maya R.", "Emre K.", "Priya S."], id: \.self) { name in
-                Button {
-                    if draft.people.contains(name) { draft.people.remove(name) } else { draft.people.insert(name) }
-                } label: { ChoiceCard(title: name, selected: draft.people.contains(name)) }.buttonStyle(.plain)
-            }
-            Text("\(draft.people.count) selected · Tap again to deselect").font(ChapterTheme.small)
-            Text("Message to your group (optional)").font(ChapterTheme.label)
-            TextField("Looking forward to meeting everyone!", text: $draft.note, axis: .vertical).chapterInput()
-            Text("Outing name (3–80 characters)").font(ChapterTheme.label)
-            TextField("Outing name", text: $draft.name).chapterInput().accessibilityIdentifier("outing-name")
-            Button("Use event title") { draft.name = draft.event.title }
-            InfoCard(title: "Sharing and privacy", detail: "Your plan stays on this device until you share it. Only recipients you choose receive the shared message. Event admission must be arranged with the venue.")
-            Text("Reminders · Coming soon. No notifications will be sent.").font(ChapterTheme.small)
+        VStack(alignment: .leading, spacing: 18) {
+            PageHeading(title: "Make it your outing", subtitle: "Choose where and when to meet.")
+            selectedEvent
+            VStack(alignment: .leading, spacing: 14) {
+                Label("The essentials", systemImage: "pencil.line").font(ChapterTheme.heading)
+                Text("Outing name").font(ChapterTheme.label)
+                TextField("Give your plan a name", text: $draft.name).chapterInput()
+                    .accessibilityIdentifier("outing-name")
+                Text("Meeting place").font(ChapterTheme.label)
+                TextField("e.g. At the venue entrance", text: $draft.meetingPoint, axis: .vertical).chapterInput()
+                Divider()
+                Label("Meeting time", systemImage: "clock").font(ChapterTheme.label)
+                DatePicker("Date", selection: meetingDate, displayedComponents: .date)
+                DatePicker("Time", selection: meetingDate, displayedComponents: .hourAndMinute)
+                Text("Local time · \(TimeZone.current.abbreviation() ?? "local")")
+                    .font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
+            }.chapterCard()
+            DisclosureGroup(isExpanded: $showExtras) {
+                VStack(alignment: .leading, spacing: 14) {
+                    Divider().padding(.top, 8)
+                    Text("Selected guests").font(ChapterTheme.label)
+                    Text("Choose recipients when you share your saved outing.")
+                        .font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
+                    ForEach(["Maya R.", "Emre K.", "Priya S."], id: \.self) { name in
+                        Button {
+                            if draft.people.contains(name) { draft.people.remove(name) } else { draft.people.insert(name) }
+                        } label: {
+                            HStack {
+                                Text(name)
+                                Spacer()
+                                Image(systemName: draft.people.contains(name) ? "checkmark.circle.fill" : "circle")
+                            }.font(ChapterTheme.label).frame(minHeight: 44).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                        .accessibilityAddTraits(draft.people.contains(name) ? .isSelected : [])
+                    }
+                    Divider()
+                    Text("Transportation").font(ChapterTheme.label)
+                    Picker("Transportation", selection: $draft.transport) {
+                        ForEach(["Decide later", "Walk", "Public transit", "Car", "Carpool", "Rideshare", "Other"], id: \.self) { Text($0).tag($0) }
+                    }.pickerStyle(.menu)
+                    Text("Message to your group").font(ChapterTheme.label)
+                    TextField("Anything they should know?", text: $draft.note, axis: .vertical).chapterInput()
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 5) {
+                    Label("A few extras", systemImage: "slider.horizontal.3").font(ChapterTheme.heading)
+                    Text("Guests, transport & a message · Optional")
+                        .font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
+                }
+            }.chapterCard()
         }
     }
     private func select(_ event: CommunityEvent) {
