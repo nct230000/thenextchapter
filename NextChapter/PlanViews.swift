@@ -12,7 +12,7 @@ struct PlansView: View {
             ForEach(store.state.outings.sorted { $0.event.startDate < $1.event.startDate }) { outing in
                 NavigationLink { OutingDetailView(id: outing.id) } label: {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(outing.status).font(ChapterTheme.small)
+                        Text(store.invitationSummary(for: outing)).font(ChapterTheme.small)
                         HStack {
                             Text(outing.name).font(ChapterTheme.heading)
                             Spacer()
@@ -212,6 +212,7 @@ struct OutingPlanner: View {
 }
 
 struct OutingSummary: View {
+    @Environment(AppStore.self) private var store
     let outing: Outing
     var body: some View {
         InfoCard(title: outing.event.title, detail: "\(outing.event.date) · \(outing.event.time)\n\(outing.event.venue), \(outing.event.city) · \(outing.event.priceLabel)")
@@ -220,7 +221,7 @@ struct OutingSummary: View {
         DetailRow(label: "Meeting time", value: outing.meetingDate?.formatted(date: .abbreviated, time: .shortened) ?? outing.meetingTime)
         DetailRow(label: "Transport", value: outing.transport.isEmpty ? "Decide later" : outing.transport)
         if !outing.note.isEmpty { DetailRow(label: "Message", value: outing.note) }
-        DetailRow(label: "Invitation status", value: outing.status)
+        DetailRow(label: "Invitation status", value: store.invitationSummary(for: outing))
         DetailRow(label: "Selected sample invitees", value: outing.people.isEmpty ? "Just you" : outing.people.sorted().joined(separator: ", "))
     }
 }
@@ -238,6 +239,7 @@ struct OutingDetailView: View {
             if let outing = store.state.outings.first(where: { $0.id == id }) {
                 PageHeading(title: outing.name)
                 OutingSummary(outing: outing)
+                LocalInvitationControls(outing: outing)
                 if let sharedAt = outing.sharedAt { Text("Last shared \(sharedAt.formatted()). Delivery and replies are handled in the app you chose.").font(ChapterTheme.small) }
                 Button("Share invitations", systemImage: "square.and.arrow.up") { sharing = true }
                     .buttonStyle(ChapterButtonStyle(primary: true)).disabled(outing.event.isPast)
@@ -324,6 +326,91 @@ struct CalendarEventEditor: UIViewControllerRepresentable {
         init(completion: @escaping (Bool) -> Void) { self.completion = completion }
         func eventEditViewController(_ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction) {
             completion(action == .saved)
+        }
+    }
+}
+
+struct PlanRequestsView: View {
+    @Environment(AppStore.self) private var store
+    @State private var incoming = true
+    @State private var error = false
+
+    var body: some View {
+        ChapterPage {
+            PageHeading(title: "Plan requests")
+            InfoCard(title: "Local invitation demo", detail: "Requests and replies are saved on this device. Use sample requests or simulate a reply to test the flow.")
+            Picker("Requests", selection: $incoming) {
+                Text("Received").tag(true)
+                Text("Sent").tag(false)
+            }.pickerStyle(.segmented)
+            let requests = store.invitations.filter { $0.incoming == incoming }
+            if requests.isEmpty {
+                Text(incoming ? "No received requests." : "No sent requests. Open a plan to send demo requests to selected sample guests.")
+            }
+            ForEach(requests) { invitation in
+                VStack(alignment: .leading, spacing: 10) {
+                    Text((incoming ? "From " : "To ") + invitation.person).font(ChapterTheme.label)
+                    Text(invitation.outing.name).font(ChapterTheme.heading)
+                    Text(invitation.outing.event.title)
+                    Text("\(invitation.outing.event.date) · \(invitation.outing.event.startTime)")
+                    Text("Meet \(invitation.outing.meetingTime) · \(invitation.outing.meetingPoint)")
+                    Text(invitation.outing.event.isPast ? "Event ended" : invitation.response.rawValue)
+                        .font(ChapterTheme.label).foregroundStyle(ChapterTheme.green)
+                    if incoming && invitation.response == .accepted {
+                        NavigationLink("View accepted plan") { OutingDetailView(id: invitation.outing.id) }
+                    }
+                    if invitation.response == .pending && !invitation.outing.event.isPast {
+                        if incoming {
+                            HStack {
+                                Button("Accept") { respond(invitation.id, .accepted) }.buttonStyle(.borderedProminent)
+                                Button("Decline") { respond(invitation.id, .declined) }.buttonStyle(.bordered)
+                            }
+                        } else {
+                            Menu("Simulate reply") {
+                                Button("Accept · demo") { respond(invitation.id, .accepted) }
+                                Button("Decline · demo") { respond(invitation.id, .declined) }
+                            }
+                        }
+                    }
+                }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(ChapterTheme.card, in: RoundedRectangle(cornerRadius: 12))
+            }
+            if incoming && !store.invitations.contains(where: { $0.incoming }) {
+                Button("Load sample requests") { store.loadSampleRequests() }
+                    .buttonStyle(ChapterButtonStyle())
+                    .disabled(!store.cityEvents.contains { $0.startDate > Date().addingTimeInterval(3600) })
+            }
+        }.navigationTitle("Notifications").onAppear { store.markInvitationRepliesRead() }
+            .alert("Request unavailable", isPresented: $error) { Button("OK", role: .cancel) {} }
+                message: { Text("This request has changed or its event has ended.") }
+    }
+    private func respond(_ id: UUID, _ response: InvitationResponse) {
+        error = !store.respondToInvitation(id, response: response)
+    }
+}
+
+private struct LocalInvitationControls: View {
+    @Environment(AppStore.self) private var store
+    let outing: Outing
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Local invitation demo").font(ChapterTheme.heading)
+            Text("Test requests to selected sample guests here; external sharing below uses your chosen messaging app.")
+                .font(ChapterTheme.small)
+            let requests = store.invitations.filter { !$0.incoming && $0.outing.id == outing.id }
+            ForEach(requests) { invitation in
+                HStack {
+                    Text(invitation.person)
+                    Spacer()
+                    Text(invitation.response.rawValue).font(ChapterTheme.label)
+                }
+            }
+            Button(requests.isEmpty ? "Send demo requests" : "Resend demo requests") {
+                store.sendDemoInvitations(for: outing)
+            }.buttonStyle(ChapterButtonStyle()).disabled(outing.people.isEmpty || outing.event.isPast)
+            if outing.people.isEmpty { Text("Select sample guests in Edit arrangements first.").font(ChapterTheme.small) }
+            NavigationLink("View received requests and replies") { PlanRequestsView() }
         }
     }
 }

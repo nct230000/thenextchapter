@@ -26,12 +26,13 @@ These screenshots show the earlier prototype. The current controls and planner f
 
 | Screen | Operating instructions |
 | --- | --- |
-| **Discover** | Change the city using the location control in the top bar. Richardson has sample listings. Other cities show events created locally. Search events, use quick filters, or open **Filters & sort**. Active filter chips can be removed individually. Upcoming events appear by default. Enable **Include past events** to browse the archive. |
+| **Discover** | Choose one of 10 Dallas-area cities using the centered location menu in the top bar. Richardson has sample listings. Other cities show events created locally. Search events, use quick filters, or open **Filters & sort**. Each quick-filter button displays its current selection with a checkmark and outline. Interests supports multiple selections and matches events with any selected interest. Active filter chips can be removed individually. Upcoming events appear by default. Enable **Include past events** to browse the archive. |
 | **Event details** | Open an event card for its date, venue, price, arrival details and sample travel estimate. Use the heart to save it. **Mark as attending** records your intent locally. **Leave event** requires confirmation. Contact the venue for admission or reservations. |
 | **Saved** | Find separate sections for attending and saved events, including older listings. Removing a saved event offers Undo. Reminder controls are labelled **Coming soon** and send no notifications. |
 | **Profile** | Preferences and optional display name/bio save automatically. Tap an editable row and choose **Done** to return. Interests support multiple selections. **See events for you** applies the selected preferences and explains why each result matches. |
 | **Plans** | Review outings sorted by event date, with meeting details and accurate sharing status. Open a card to edit, cancel, share invitations or add the event to your calendar. |
 | **Create an event** | From Discover, enter a title, venue, city, future date/time, description, language and price. Arrival details are optional. The listing is stored on this device. |
+| **Notifications** | Tap the bell in the top-right corner for **Received** and **Sent** plan requests. **Load sample requests** creates local demo invitations. Accept adds the outing to Plans, and Decline records the response. Open an outing to send or resend demo requests to selected sample guests, then use **Simulate reply** under Sent to test acceptance and decline. Replies persist locally. |
 | **Help & settings** | Open from Profile for in-app instructions and a confirmed **Clear local app data** action. |
 
 ### Plan an outing
@@ -49,9 +50,9 @@ For calendar saving, open a plan → **Add to calendar** → **Add to calendar**
 ## Implementation limits
 
 - The original October–November 2026 listings are archived. Additional December 5–11, 2026 sample listings demonstrate upcoming discovery. Listings become past automatically when their end time passes.
-- Sample listings, attendees, prices, distances and driving estimates are fixed examples for Richardson. Changing the city filters the local catalog. There is no live location lookup, route calculation or external event feed. Locally created events have no travel estimate and are excluded by a distance filter.
+- Sample listings, attendees, prices, distances and driving estimates are fixed examples for Richardson. The city menu is centered in the top bar with a pin and chevron. Choose Dallas, Richardson, Plano, Garland, Irving, Frisco, Allen, McKinney, Carrollton or Addison to filter the local catalog. There is no live location lookup, route calculation or external event feed. Locally created events have no travel estimate and are excluded by a distance filter.
 - Custom events are local listings with a 90-minute duration. Public publishing, online sign-up, live attendance and automatic invitations to other app users require a backend and are unavailable in this prototype.
-- Attendance records your intent locally and does not reserve admission or process payment. Shared invitations use the device's sharing apps. The app cannot verify delivery or track replies.
+- Attendance records your intent locally and does not reserve admission or process payment. Shared invitations use the device's sharing apps. External message delivery and replies remain outside the app. The separate notification inbox demonstrates local requests and responses using sample profiles and simulated replies.
 - Calendar saving uses Apple's event editor. App notification reminders are labelled coming soon and send no notifications. Existing stored reminder preferences do not schedule alerts.
 - Profile details, preferences, saved events, attendance, local events and confirmed outings persist on the current device. There is no online account, password, logout or cross-device sync. Use **Profile → Help & settings → Clear local app data** to remove local data. Unsaved planner drafts last until you confirm or discard them.
 - Event and meeting times use the device's current time zone. Set your device to the event's local time zone when testing the sample listings.

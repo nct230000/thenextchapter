@@ -103,36 +103,6 @@ struct MatchesView: View {
     }
 }
 
-struct LocationEditor: View {
-    @Environment(AppStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    @State private var city = ""
-    @State private var error = ""
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Choose your city") {
-                    TextField("City name", text: $city)
-                    Text("Sample listings and travel estimates are based in Richardson. Other cities show events you create on this device. Live event search and ZIP lookup are unavailable.")
-                    if !error.isEmpty { Text(error).foregroundStyle(.red) }
-                }
-                Button("Use Richardson sample listings") { city = "Richardson" }
-            }.navigationTitle("Event location").navigationBarTitleDisplayMode(.inline)
-                .onAppear { city = store.city }
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Save") {
-                            let value = city.trimmingCharacters(in: .whitespacesAndNewlines)
-                            guard value.count >= 2 && value.count <= 80 else { error = "Enter a city name of 2–80 characters."; return }
-                            store.setCity(value); dismiss()
-                        }
-                    }
-                }
-        }
-    }
-}
-
 struct HelpView: View {
     @Environment(AppStore.self) private var store
     @State private var reset = false
@@ -142,7 +112,7 @@ struct HelpView: View {
             InfoCard(title: "Find an event", detail: "Choose your city in the top bar. Search by title, venue or feature. Quick filters narrow upcoming listings. Tap a filter chip to remove it. Filters & sort contains date, time, language and more.")
             InfoCard(title: "Save or attend", detail: "The heart saves an event for later. Mark as attending records your intent on this device. Both are available in Saved. Contact the venue for admission. Leaving asks for confirmation and removing a save offers Undo.")
             InfoCard(title: "Plan an outing", detail: "Choose an event, enter a meeting place and time, then review and confirm. Guests, transport and your message are optional. Use Back or the step buttons to edit earlier answers. Change event preserves your details and asks before resetting meeting time.")
-            InfoCard(title: "Invite others", detail: "Open a plan and tap Share invitations. Choose actual recipients in the system sharing sheet. Sample profiles are examples only. The app records successful sharing, but delivery and replies are handled by your chosen app.")
+            InfoCard(title: "Invite others", detail: "Tap the bell for received and sent requests in the local demo. Load sample requests to accept or decline, or send demo requests from an outing and simulate replies in Sent. Share invitations uses your messaging app for external coordination.")
             InfoCard(title: "Calendar and reminders", detail: "Open a plan, tap Add to calendar, then use Add in Apple’s calendar editor. Cancel leaves your calendar unchanged. App reminders are coming soon and send no notifications.")
             InfoCard(title: "Preferences and privacy", detail: "Profile changes save automatically. Interests support multiple selections. Events for you applies your preferences and explains each result. This prototype uses a local profile without an online account. Your data stays on this device unless you share it.")
             InfoCard(title: "Create an event", detail: "Discover → Create an event adds a local listing with your city, venue, date, price and description. Public publishing, online sign-up, live maps and live attendance require a connected service and are unavailable in this prototype.")

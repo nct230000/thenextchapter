@@ -6,6 +6,7 @@ struct DiscoverView: View {
     @State private var filters = DiscoveryFilters()
     @State private var showFilters = false
     @State private var creating = false
+    @State private var showInterests = false
     var body: some View {
         let results = filters.results(in: store.cityEvents)
         ChapterPage {
@@ -15,23 +16,41 @@ struct DiscoverView: View {
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(ChapterTheme.ink.opacity(0.4))).submitLabel(.search)
             ScrollView(.horizontal) {
                 HStack {
-                    Button("All prices") { filters.maximumPrice = nil }.buttonStyle(.bordered)
-                    Button("Free") { filters.maximumPrice = 0 }.buttonStyle(.bordered)
-                    Menu("Distance") {
+                    Menu {
+                        Button("Any price") { filters.maximumPrice = nil }
+                        Button("Free") { filters.maximumPrice = 0 }
+                        ForEach([10, 20, 50], id: \.self) { price in
+                            Button("Up to $\(price)") { filters.maximumPrice = price }
+                        }
+                    } label: {
+                        FilterPill(title: priceTitle, selected: filters.maximumPrice != nil)
+                    }
+                    Menu {
                         Button("Any distance") { filters.maximumDistance = nil }
                         ForEach([5, 10, 15, 20], id: \.self) { miles in
                             Button("Within \(miles) miles") { filters.maximumDistance = miles }
                         }
-                    }.buttonStyle(.bordered)
-                    Menu("Interest") {
-                        Button("Any interest") { filters.interest = "" }
-                        ForEach(PreferenceField.interest.choices, id: \.self) { interest in
-                            Button(interest) { filters.interest = interest }
-                        }
-                    }.buttonStyle(.bordered)
-                    Button("Today") { filters.date = Date() }.buttonStyle(.bordered)
-                    Button("Filters & sort", systemImage: "line.3.horizontal.decrease") { showFilters = true }
-                        .buttonStyle(.bordered)
+                    } label: {
+                        FilterPill(title: filters.maximumDistance.map { "Within \($0) miles" } ?? "Distance",
+                                   selected: filters.maximumDistance != nil)
+                    }
+                    Button { showInterests = true } label: {
+                        FilterPill(title: filters.interests.isEmpty ? "Interests" : filters.interests.sorted().joined(separator: ", "),
+                                   selected: !filters.interests.isEmpty)
+                    }
+                    Menu {
+                        Button("Any date") { filters.date = nil }
+                        Button("Today") { filters.date = Date() }
+                        Button("Choose date…") { showFilters = true }
+                    } label: {
+                        FilterPill(title: filters.date?.formatted(.dateTime.month(.abbreviated).day()) ?? "Date",
+                                   selected: filters.date != nil)
+                    }
+                    Button { showFilters = true } label: {
+                        Label("Filters & sort", systemImage: "line.3.horizontal.decrease")
+                            .font(ChapterTheme.label).padding(12)
+                            .background(ChapterTheme.card, in: RoundedRectangle(cornerRadius: 16))
+                    }.buttonStyle(.plain)
                 }
             }
             activeFilters
@@ -47,13 +66,27 @@ struct DiscoverView: View {
         }
         .sheet(isPresented: $showFilters) { DiscoveryFilterSheet(filters: $filters) }
         .sheet(isPresented: $creating) { CreateEventView() }
+        .sheet(isPresented: $showInterests) {
+            NavigationStack {
+                Form { DiscoveryInterestOptions(interests: $filters.interests) }
+                    .navigationTitle("Interests").navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showInterests = false } } }
+            }.presentationDetents([.medium, .large])
+        }
     }
+    private var priceTitle: String {
+        guard let price = filters.maximumPrice else { return "Price" }
+        return price == 0 ? "Free" : "Up to $\(price)"
+    }
+
     private var activeFilters: some View {
         ScrollView(.horizontal) {
             HStack {
                 if let price = filters.maximumPrice { chip(price == 0 ? "Free" : "Up to $\(price)") { filters.maximumPrice = nil } }
                 if let miles = filters.maximumDistance { chip("Within \(miles) mi") { filters.maximumDistance = nil } }
-                if !filters.interest.isEmpty { chip(filters.interest) { filters.interest = "" } }
+                ForEach(filters.interests.sorted(), id: \.self) { interest in
+                    chip(interest) { filters.interests.remove(interest) }
+                }
                 if !filters.language.isEmpty { chip(filters.language) { filters.language = "" } }
                 if let date = filters.date { chip(date.formatted(date: .abbreviated, time: .omitted)) { filters.date = nil } }
                 if !filters.category.isEmpty { chip(filters.category) { filters.category = "" } }
@@ -90,7 +123,6 @@ private struct DiscoveryFilterSheet: View {
                     options("Event type", values: store.events.map(\.category), selection: $filters.category)
                     options("Event features", values: store.events.flatMap(\.tags), selection: $filters.tag)
                     options("Language", values: ["English", "Turkish", "Spanish"], selection: $filters.language)
-                    options("Interest", values: PreferenceField.interest.choices, selection: $filters.interest)
                     Picker("Distance from central Richardson", selection: $filters.maximumDistance) {
                         Text("Any / unknown").tag(nil as Int?)
                         ForEach([5, 10, 15, 20], id: \.self) { Text("\($0) miles").tag(Optional($0)) }
@@ -103,6 +135,7 @@ private struct DiscoveryFilterSheet: View {
                         ForEach([10, 20, 50], id: \.self) { Text("Up to $\($0)").tag(Optional($0)) }
                     }
                 }
+                DiscoveryInterestOptions(interests: $filters.interests)
                 Section("Date and time") {
                     Toggle("Include past events", isOn: $filters.includePast)
                     Toggle("Filter by date", isOn: enabled($filters.date))
@@ -241,7 +274,7 @@ struct CreateEventView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
     @State private var venue = ""
-    @State private var city = ""
+    @State private var city = "Richardson"
     @State private var details = ""
     @State private var arrival = ""
     @State private var date = Date().addingTimeInterval(86400)
@@ -256,7 +289,9 @@ struct CreateEventView: View {
                 Section("Required details") {
                     TextField("Event title", text: $title)
                     TextField("Venue and address", text: $venue)
-                    TextField("City", text: $city)
+                    Picker("City", selection: $city) {
+                        ForEach(AppStore.cities, id: \.self) { Text($0).tag($0) }
+                    }.pickerStyle(.menu)
                     DatePicker("Starts", selection: $date, in: Date()...)
                     TextField("Description", text: $details, axis: .vertical)
                     Picker("Event type", selection: $category) {
@@ -271,7 +306,7 @@ struct CreateEventView: View {
                     if !error.isEmpty { Text(error).foregroundStyle(.red) }
                 }
             }.navigationTitle("Create an event").navigationBarTitleDisplayMode(.inline)
-                .onAppear { city = store.city }
+                .onAppear { city = AppStore.cities.contains(store.city) ? store.city : "Richardson" }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { discard = true } }
                     ToolbarItem(placement: .confirmationAction) { Button("Create event") { save() } }
@@ -300,5 +335,43 @@ struct CreateEventView: View {
         store.addEvent(event)
         store.setCity(cleanCity)
         dismiss()
+    }
+}
+
+private struct FilterPill: View {
+    let title: String
+    let selected: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
+            Text(title)
+            Image(systemName: "chevron.down").font(.caption).accessibilityHidden(true)
+        }
+        .font(ChapterTheme.label).foregroundStyle(ChapterTheme.green)
+        .padding(.horizontal, 12).frame(minHeight: 44)
+        .background(selected ? ChapterTheme.soft.opacity(0.6) : ChapterTheme.card,
+                    in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16)
+            .stroke(selected ? ChapterTheme.green : .clear, lineWidth: 1))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+private struct DiscoveryInterestOptions: View {
+    @Binding var interests: Set<String>
+
+    var body: some View {
+        Section {
+            ForEach(PreferenceField.interest.choices, id: \.self) { interest in
+                Toggle(interest, isOn: Binding(
+                    get: { interests.contains(interest) },
+                    set: { selected in
+                        if selected { interests.insert(interest) } else { interests.remove(interest) }
+                    }))
+            }
+            Button("Clear interests") { interests.removeAll() }.disabled(interests.isEmpty)
+        } header: { Text("Choose multiple interests") }
+          footer: { Text("Events can match any selected interest. Other filters still apply.") }
     }
 }

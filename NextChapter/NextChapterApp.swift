@@ -10,7 +10,6 @@ import SwiftUI
 struct RootView: View {
     @Environment(AppStore.self) private var store
     @State private var discoverStackID = UUID()
-    @State private var location = false
     var body: some View {
         @Bindable var store = store
         TabView(selection: $store.selectedTab) {
@@ -25,13 +24,39 @@ struct RootView: View {
                         }
                     }
                     .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Text(tab == .discover ? "tnc" : "the next chapter.")
+                                .font(ChapterTheme.label).foregroundStyle(ChapterTheme.ink)
+                        }
                         ToolbarItem(placement: .principal) {
-                            Text("the next chapter.").font(ChapterTheme.label).foregroundStyle(ChapterTheme.ink).fixedSize()
+                            Menu {
+                                Picker("City", selection: Binding(get: { store.city }, set: { store.setCity($0) })) {
+                                    ForEach(AppStore.cities, id: \.self) { city in
+                                        Text(city).tag(city)
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "mappin.and.ellipse")
+                                    Text(store.city).lineLimit(1)
+                                    Image(systemName: "chevron.down").font(.caption2)
+                                }.font(ChapterTheme.small).foregroundStyle(ChapterTheme.green)
+                            }
+                            .accessibilityLabel("Change city, currently " + store.city)
+                            .accessibilityHint("Choose a Dallas-area city")
                         }
                         ToolbarItem(placement: .topBarTrailing) {
-                            Button { location = true } label: {
-                                Text(store.city).font(ChapterTheme.small).fixedSize()
-                            }.accessibilityLabel("Change city, currently " + store.city)
+                            NavigationLink { PlanRequestsView() } label: {
+                                Image(systemName: "bell")
+                                    .overlay(alignment: .topTrailing) {
+                                        if store.notificationCount > 0 {
+                                            Text("\(store.notificationCount)").font(.system(size: 10, weight: .bold))
+                                                .foregroundStyle(.white).padding(4)
+                                                .background(ChapterTheme.green, in: Circle()).offset(x: 8, y: -8)
+                                        }
+                                    }
+                            }
+                            .accessibilityLabel("Plan requests, \(store.notificationCount) pending requests or new replies")
                         }
                     }
                     .toolbarBackground(ChapterTheme.cream, for: .navigationBar)
@@ -43,8 +68,7 @@ struct RootView: View {
                     Label(tab.rawValue, systemImage: tab.glyph)
                 }.tag(tab)
             }
-        }.sheet(isPresented: $location) { LocationEditor() }
-            .tint(ChapterTheme.green).font(ChapterTheme.body)
+        }.tint(ChapterTheme.green).font(ChapterTheme.body)
             .toolbarBackground(ChapterTheme.card, for: .tabBar)
             .toolbarBackground(.visible, for: .tabBar)
     }

@@ -167,11 +167,11 @@ struct Preferences: Codable, Equatable {
         get { interest == "Choose interests" || interest == "No preference" ? [] : Set(interest.components(separatedBy: " · ")) }
         set { interest = newValue.isEmpty ? "Choose interests" : newValue.sorted().joined(separator: " · ") }
     }
-    func matches(in events: [CommunityEvent]) -> [CommunityEvent] {
+    func matches(in events: [CommunityEvent], now: Date = Date()) -> [CommunityEvent] {
         let maximumDistance = Double(distance.split(separator: " ").first ?? "")
         let maximumPrice = budget == "Free only" ? 0 : budget.split(separator: "$").dropFirst().first.flatMap { Int($0) }
         return events.filter { event in
-            !event.isPast && (maximumDistance.map { !event.isUserCreated && event.distance <= $0 } ?? true)
+            event.endDate > now && (maximumDistance.map { !event.isUserCreated && event.distance <= $0 } ?? true)
                 && (maximumPrice.map { event.price <= $0 } ?? true)
                 && (language == "Any language" || event.languages.localizedStandardContains(language))
                 && (culture == "No preference" || event.languages.localizedStandardContains(culture) || event.tags.contains(culture))
@@ -216,6 +216,22 @@ struct Outing: Identifiable, Codable, Equatable {
     }
 }
 
+enum InvitationResponse: String, Codable, CaseIterable {
+    case pending = "Awaiting reply"
+    case accepted = "Accepted"
+    case declined = "Declined"
+    case cancelled = "Cancelled"
+}
+
+struct PlanInvitation: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var outing: Outing
+    var person: String
+    var incoming: Bool
+    var response = InvitationResponse.pending
+    var read = false
+}
+
 struct DemoState: Codable {
     var saved: Set<String> = []
     var joined: Set<String> = []
@@ -224,18 +240,23 @@ struct DemoState: Codable {
     var outings: [Outing] = []
     var city: String?
     var customEvents: [CommunityEvent]?
+    var invitations: [PlanInvitation]?
     var displayName: String?
     var bio: String?
 }
 
 @Observable final class AppStore {
+    static let cities = ["Dallas", "Richardson", "Plano", "Garland", "Irving",
+                         "Frisco", "Allen", "McKinney", "Carrollton", "Addison"]
     var selectedTab: AppTab = .discover
     private(set) var state: DemoState
     private let defaults: UserDefaults
+    private let now: () -> Date
     private let key = "NextChapter.demo.v1"
 
-    init(defaults: UserDefaults = .standard, reset: Bool = false) {
+    init(defaults: UserDefaults = .standard, reset: Bool = false, now: @escaping () -> Date = Date.init) {
         self.defaults = defaults
+        self.now = now
         if reset { defaults.removeObject(forKey: key) }
         if let data = defaults.data(forKey: key), let decoded = try? JSONDecoder().decode(DemoState.self, from: data) {
             state = decoded
@@ -255,6 +276,70 @@ struct DemoState: Codable {
         state.outings[index].sharedAt = Date()
         persist()
     }
+    var invitations: [PlanInvitation] { state.invitations ?? [] }
+    var notificationCount: Int {
+        invitations.filter { ($0.incoming && $0.response == .pending && $0.outing.event.endDate > now())
+            || (!$0.incoming && !$0.read && $0.response != .pending) }.count
+    }
+    func markInvitationRepliesRead() {
+        state.invitations = invitations.map { invitation in
+            var updated = invitation
+            if !updated.incoming { updated.read = true }
+            return updated
+        }
+        persist()
+    }
+    func invitationSummary(for outing: Outing) -> String {
+        if let received = invitations.first(where: { $0.incoming && $0.outing.id == outing.id }) {
+            return "Demo · \(received.response.rawValue) invitation from \(received.person)"
+        }
+        let requests = invitations.filter { !$0.incoming && $0.outing.id == outing.id }
+        guard !requests.isEmpty else { return outing.status }
+        if requests.allSatisfy({ $0.response == .cancelled }) { return "Demo · Requests cancelled" }
+        let accepted = requests.filter { $0.response == .accepted }.count
+        let declined = requests.filter { $0.response == .declined }.count
+        let pending = requests.filter { $0.response == .pending }.count
+        return "Demo · \(accepted) accepted · \(declined) declined · \(pending) awaiting reply"
+    }
+    func sendDemoInvitations(for outing: Outing) {
+        guard outing.event.endDate > now(), !outing.people.isEmpty else { return }
+        let retained = invitations.filter { $0.incoming || $0.outing.id != outing.id }
+        state.invitations = retained + outing.people.sorted().map {
+            PlanInvitation(outing: outing, person: $0, incoming: false, read: true)
+        }
+        persist()
+    }
+    @discardableResult func respondToInvitation(_ id: UUID, response: InvitationResponse) -> Bool {
+        guard response == .accepted || response == .declined,
+              let index = invitations.firstIndex(where: { $0.id == id }),
+              invitations[index].response == .pending, invitations[index].outing.event.endDate > now() else { return false }
+        var updated = invitations
+        updated[index].response = response
+        updated[index].read = updated[index].incoming
+        let invitation = updated[index]
+        if invitation.incoming && response == .accepted && !state.outings.contains(where: { $0.id == invitation.outing.id }) {
+            state.outings.append(invitation.outing)
+        }
+        state.invitations = updated
+        persist()
+        return true
+    }
+    func loadSampleRequests() {
+        guard !invitations.contains(where: { $0.incoming }) else { return }
+        guard let event = cityEvents.filter({ $0.startDate > now().addingTimeInterval(3600) })
+            .sorted(by: { $0.startDate < $1.startDate }).first else { return }
+        var outing = Outing(eventID: event.id, name: "Meet for " + event.title, people: ["Maya R."],
+            meetingPoint: "At the venue entrance", meetingTime: event.meetingTime,
+            transport: "Decide later", eventSnapshot: event,
+            meetingDate: event.startDate.addingTimeInterval(-900))
+        let maya = PlanInvitation(outing: outing, person: "Maya R.", incoming: true)
+        outing.id = UUID()
+        outing.name = "A new neighborhood outing"
+        outing.people = ["Emre K."]
+        let emre = PlanInvitation(outing: outing, person: "Emre K.", incoming: true)
+        state.invitations = invitations + [maya, emre]
+        persist()
+    }
     func duplicateName(_ name: String, excluding id: UUID) -> Bool {
         state.outings.contains { $0.id != id && $0.name.localizedCaseInsensitiveCompare(name.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame }
     }
@@ -266,23 +351,35 @@ struct DemoState: Codable {
         persist()
     }
     func toggleJoined(_ id: String) {
-        guard state.joined.contains(id) || events.contains(where: { $0.id == id && !$0.isPast }) else { return }
+        guard state.joined.contains(id) || events.contains(where: { $0.id == id && $0.endDate > now() }) else { return }
         if state.joined.contains(id) { state.joined.remove(id) } else { state.joined.insert(id) }
         persist()
     }
     func setReminder(_ value: String, for id: String) { state.reminders[id] = value; persist() }
     func setPreferences(_ value: Preferences) { state.preferences = value; persist() }
     @discardableResult func saveOuting(_ outing: Outing, allowDuplicateName: Bool = false) -> Bool {
-        guard outing.isComplete, !outing.event.isPast,
+        guard outing.isComplete, outing.event.endDate > now(),
               allowDuplicateName || !duplicateName(outing.name, excluding: outing.id) else { return false }
-        if let meeting = outing.meetingDate, meeting <= Date() || meeting >= outing.event.endDate { return false }
+        if let meeting = outing.meetingDate, meeting <= now() || meeting >= outing.event.endDate { return false }
         if let index = state.outings.firstIndex(where: { $0.id == outing.id }) {
+            if state.outings[index] != outing { cancelInvitations(for: outing.id) }
             state.outings[index] = outing
         } else { state.outings.append(outing) }
         persist()
         return true
     }
-    func cancelOuting(_ id: UUID) { state.outings.removeAll { $0.id == id }; persist() }
+    private func cancelInvitations(for id: UUID) {
+        state.invitations = invitations.map { invitation in
+            var updated = invitation
+            if updated.outing.id == id { updated.response = .cancelled }
+            return updated
+        }
+    }
+    func cancelOuting(_ id: UUID) {
+        cancelInvitations(for: id)
+        state.outings.removeAll { $0.id == id }
+        persist()
+    }
     func reset() { state = DemoState(); persist() }
 }
 
@@ -311,7 +408,7 @@ struct DiscoveryFilters: Equatable {
     }
 
     var language = ""
-    var interest = ""
+    var interests: Set<String> = []
     var includePast = false
     var search = ""
     var size: EventSize?
@@ -325,15 +422,15 @@ struct DiscoveryFilters: Equatable {
     var timeRule = TimeRule.after
     var sort = Sort.soonest
 
-    func results(in events: [CommunityEvent]) -> [CommunityEvent] {
+    func results(in events: [CommunityEvent], now: Date = Date()) -> [CommunityEvent] {
         let calendar = CommunityEvent.calendar
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         let minute = time.map { calendar.component(.hour, from: $0) * 60 + calendar.component(.minute, from: $0) }
         return events.filter { event in
             let searchable = [event.title, event.venue, event.category] + event.tags
-            return (includePast || !event.isPast)
+            return (includePast || event.endDate > now)
                 && (language.isEmpty || event.languages.localizedStandardContains(language))
-                && (interest.isEmpty || event.interests.contains(interest))
+                && (interests.isEmpty || !event.interests.isDisjoint(with: interests))
                 && (query.isEmpty || searchable.contains { $0.localizedStandardContains(query) })
                 && (size == nil || event.size == size)
                 && (ageGroup.isEmpty || event.ageGroup == ageGroup)
