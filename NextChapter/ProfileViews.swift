@@ -21,7 +21,7 @@ struct ProfileView: View {
             preference(.culture, label: "Culture you’d like to explore", value: store.state.preferences.culture)
             preference(.language, label: "Event language", value: store.state.preferences.language)
             preference(.interest, label: "Interests", value: store.state.preferences.interest)
-            preference(.distance, label: "Distance from central Richardson", value: store.state.preferences.distance)
+            preference(.distance, label: "Distance from central \(store.city)", value: store.state.preferences.distance)
             preference(.budget, label: "Budget", value: store.state.preferences.budget)
             Label("Saved automatically", systemImage: "checkmark.circle")
                 .font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)

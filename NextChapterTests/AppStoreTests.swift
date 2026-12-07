@@ -66,7 +66,7 @@ final class AppStoreTests: XCTestCase {
 
     func testDiscoveryFiltersCombineAndKeepSampleWeekendSeparate() {
         var filters = DiscoveryFilters()
-        XCTAssertEqual(filters.results(in: CommunityEvent.all, now: Self.referenceDate).map(\.id), CommunityEvent.upcomingSamples.map(\.id))
+        XCTAssertEqual(filters.results(in: CommunityEvent.all, now: Self.referenceDate).map(\.id), (CommunityEvent.upcomingSamples + CommunityEvent.dallasEvents).map(\.id))
         filters.size = .small
         filters.maximumPrice = 0
         XCTAssertEqual(Set(filters.results(in: CommunityEvent.all, now: Self.referenceDate).map(\.id)), ["coffee-dec2026", "puzzles-dec2026", "storytime-dec2026"])

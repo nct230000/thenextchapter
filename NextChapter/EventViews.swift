@@ -123,7 +123,7 @@ private struct DiscoveryFilterSheet: View {
                     options("Event type", values: store.events.map(\.category), selection: $filters.category)
                     options("Event features", values: store.events.flatMap(\.tags), selection: $filters.tag)
                     options("Language", values: ["English", "Turkish", "Spanish"], selection: $filters.language)
-                    Picker("Distance from central Richardson", selection: $filters.maximumDistance) {
+                    Picker("Distance from central \(store.city)", selection: $filters.maximumDistance) {
                         Text("Any / unknown").tag(nil as Int?)
                         ForEach([5, 10, 15, 20], id: \.self) { Text("\($0) miles").tag(Optional($0)) }
                     }

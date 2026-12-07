@@ -96,7 +96,36 @@ struct CommunityEvent: Identifiable, Hashable, Codable {
             languages: event.languages, newcomers: event.newcomers, description: event.description,
             arrivalInfo: event.arrivalInfo, suggestedOutingName: event.suggestedOutingName)
     }
-    static let all = archived + upcomingSamples
+    static let dallasEvents: [CommunityEvent] = [
+        CommunityEvent(
+            id: "dallas-art-dec2026", title: "Sketch & connect", category: "Art & culture",
+            day: 20261212, startMinute: 11 * 60, duration: 90,
+            venue: "Oak Lawn Community Art Room", distance: 3.2, commuteMinutes: 12, price: 0,
+            size: .medium, ageGroup: "Adults", tags: ["Indoors", "Art", "Beginner-friendly", "Newcomers"],
+            languages: "English & Spanish", newcomers: 12,
+            description: "Meet fellow Dallas newcomers over simple sketching prompts. Materials are provided, and no drawing experience is needed.",
+            arrivalInfo: "Meet inside the main entrance · Step-free access · Materials provided",
+            suggestedOutingName: "Our first Dallas art morning", city: "Dallas"),
+        CommunityEvent(
+            id: "dallas-picnic-dec2026", title: "A picnic with new neighbors", category: "Food & culture",
+            day: 20261213, startMinute: 12 * 60, duration: 120,
+            venue: "Downtown Community Lawn", distance: 1.8, commuteMinutes: 8, price: 0,
+            size: .large, ageGroup: "All ages", tags: ["Outdoors", "Food", "Family", "Newcomers"],
+            languages: "English", newcomers: 20,
+            description: "Bring your lunch and meet people making Dallas home. Friendly hosts introduce small groups, with lawn games for anyone who wants to join in.",
+            arrivalInfo: "Meet by the picnic tables · Bring lunch and a blanket · Weather dependent",
+            suggestedOutingName: "Lunch with our new Dallas neighbors", city: "Dallas"),
+        CommunityEvent(
+            id: "dallas-music-dec2026", title: "Acoustic evening & easy conversation", category: "Music",
+            day: 20261214, startMinute: 18 * 60 + 30, duration: 90,
+            venue: "Bishop Arts Neighborhood Lounge", distance: 4.5, commuteMinutes: 18, price: 10,
+            size: .small, ageGroup: "Adults", tags: ["Indoors", "Music", "Conversation", "Newcomers"],
+            languages: "English", newcomers: 8,
+            description: "Settle in for a relaxed acoustic set and conversation between songs. A host welcomes everyone and helps introduce neighbors arriving on their own.",
+            arrivalInfo: "Check in at the front desk · Seated event · Drinks purchased separately",
+            suggestedOutingName: "Our Dallas acoustic night", city: "Dallas")
+    ]
+    static let all = archived + upcomingSamples + dallasEvents
     static let calendar = Calendar(identifier: .gregorian)
     static func find(_ id: String) -> CommunityEvent { all.first { $0.id == id } ?? potluck }
 
@@ -107,7 +136,7 @@ struct CommunityEvent: Identifiable, Hashable, Codable {
     var isPast: Bool { endDate <= Date() }
     var travelLabel: String {
         guard !isUserCreated else { return "Travel estimate unavailable · Check your route" }
-        return String(format: "%.1f miles · ~%d min driving from central Richardson (sample)", distance, commuteMinutes ?? 0)
+        return String(format: "%.1f miles · ~%d min driving from central %@ (sample)", distance, commuteMinutes ?? 0, city)
     }
     var interests: Set<String> {
         var values = Set(tags)
@@ -181,7 +210,7 @@ struct Preferences: Codable, Equatable {
     var matches: [CommunityEvent] { matches(in: CommunityEvent.all) }
     func reasons(for event: CommunityEvent) -> String {
         var reasons = [event.priceLabel, event.languages + " spoken"]
-        if !event.isUserCreated { reasons.append(String(format: "%.1f miles from central Richardson", event.distance)) }
+        if !event.isUserCreated { reasons.append(String(format: "%.1f miles from central %@", event.distance, event.city)) }
         reasons += selectedInterests.intersection(event.interests).sorted()
         if culture != "No preference", event.languages.contains(culture) { reasons.append(culture + " cultural connection") }
         return reasons.joined(separator: " · ")
