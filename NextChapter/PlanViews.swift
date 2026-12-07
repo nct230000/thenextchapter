@@ -255,7 +255,7 @@ struct OutingPlanner: View {
                 VStack(alignment: .leading, spacing: 14) {
                     Divider().padding(.top, 8)
                     Text("Selected guests").font(ChapterTheme.label)
-                    Text("Choose recipients when you share your saved outing.")
+                    Text("Selected guests appear in Sent requests when you save.")
                         .font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
                     ForEach(["Maya R.", "Emre K.", "Priya S."], id: \.self) { name in
                         Button {
@@ -460,10 +460,11 @@ struct PlanRequestsView: View {
     var body: some View {
         ChapterPage {
             PageHeading(title: "Plan requests")
-            Picker("Requests", selection: $incoming) {
-                Text("Received").tag(true)
-                Text("Sent").tag(false)
-            }.pickerStyle(.segmented)
+            HStack(spacing: 4) {
+                requestTab("Received", isIncoming: true)
+                requestTab("Sent", isIncoming: false)
+            }
+            .padding(4).background(ChapterTheme.green.opacity(0.06), in: RoundedRectangle(cornerRadius: 16))
             let requests = store.invitations.filter { $0.incoming == incoming }
             if requests.isEmpty {
                 InfoCard(title: incoming ? "No received requests" : "No sent requests", detail: "Your plan requests will appear here.")
@@ -493,9 +494,29 @@ struct PlanRequestsView: View {
                     }
                 }.chapterCard()
             }
-        }.navigationTitle("Notifications").onAppear { store.markInvitationRepliesRead() }
+        }.navigationTitle("Notifications").onAppear { store.markNotificationsRead(incoming: incoming) }
+            .onChange(of: incoming) { _, value in store.markNotificationsRead(incoming: value) }
             .alert("Request unavailable", isPresented: $error) { Button("OK", role: .cancel) {} }
                 message: { Text("This request has changed or its event has ended.") }
+    }
+    private func requestTab(_ title: String, isIncoming: Bool) -> some View {
+        let count = store.unreadNotificationCount(incoming: isIncoming)
+        return Button { incoming = isIncoming } label: {
+            HStack(spacing: 8) {
+                Text(title).font(ChapterTheme.label)
+                if count > 0 {
+                    Text(count > 99 ? "99+" : "\(count)")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white).frame(width: 20, height: 20)
+                        .background(.red, in: Circle()).accessibilityHidden(true)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(incoming == isIncoming ? ChapterTheme.card : .clear, in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title), \(count) unread items")
+        .accessibilityAddTraits(incoming == isIncoming ? .isSelected : [])
     }
     private func respond(_ id: UUID, _ response: InvitationResponse) {
         error = !store.respondToInvitation(id, response: response)

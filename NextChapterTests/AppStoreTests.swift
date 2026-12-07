@@ -214,16 +214,83 @@ final class AppStoreTests: XCTestCase {
         let store = AppStore(defaults: defaults, now: { Self.referenceDate })
         let outing = validOuting()
         XCTAssertTrue(store.saveOuting(outing))
-        store.sendDemoInvitations(for: outing)
         let invitation = store.invitations[0]
         XCTAssertTrue(store.respondToInvitation(invitation.id, response: .accepted))
         XCTAssertEqual(store.notificationCount, 1)
         XCTAssertTrue(store.invitationSummary(for: outing).contains("1 accepted"))
-        store.markInvitationRepliesRead()
+        store.markNotificationsRead()
         XCTAssertEqual(store.notificationCount, 0)
         store.cancelOuting(outing.id)
         XCTAssertEqual(store.invitations[0].response, .cancelled)
         XCTAssertFalse(store.respondToInvitation(invitation.id, response: .declined))
+    }
+
+    func testSavingOutingCreatesSentRequestsForSelectedGuests() {
+        let store = AppStore(defaults: defaults, now: { Self.referenceDate })
+        var outing = validOuting()
+        outing.people = ["Maya R.", "Emre K.", "Priya S."]
+        XCTAssertTrue(store.saveOuting(outing))
+        let requests = store.invitations.filter { !$0.incoming && $0.outing.id == outing.id }
+        XCTAssertEqual(Set(requests.map(\.person)), outing.people)
+        XCTAssertTrue(requests.allSatisfy { $0.response == .pending })
+        XCTAssertEqual(AppStore(defaults: defaults, now: { Self.referenceDate }).invitations, requests)
+        XCTAssertTrue(store.saveOuting(outing))
+        XCTAssertEqual(store.invitations, requests)
+
+        let maya = requests.first { $0.person == "Maya R." }!
+        XCTAssertTrue(store.respondToInvitation(maya.id, response: .accepted))
+        outing.people.remove("Priya S.")
+        XCTAssertTrue(store.saveOuting(outing))
+        XCTAssertEqual(store.invitations.first { $0.id == maya.id }?.response, .accepted)
+        XCTAssertEqual(store.invitations.first { $0.person == "Priya S." }?.response, .cancelled)
+        outing.meetingPoint = "Beside the front desk"
+        XCTAssertTrue(store.saveOuting(outing))
+        XCTAssertEqual(store.invitations.first { $0.id == maya.id }?.response, .pending)
+        XCTAssertEqual(store.invitations.first { $0.id == maya.id }?.outing.meetingPoint, outing.meetingPoint)
+        XCTAssertEqual(store.invitations.count, 3)
+    }
+
+    func testInvalidOrSoloOutingDoesNotCreateSentRequests() {
+        let store = AppStore(defaults: defaults, now: { Self.referenceDate })
+        var outing = validOuting()
+        outing.name = ""
+        XCTAssertFalse(store.saveOuting(outing))
+        XCTAssertTrue(store.invitations.isEmpty)
+        outing = validOuting()
+        outing.people = []
+        XCTAssertTrue(store.saveOuting(outing))
+        XCTAssertTrue(store.invitations.isEmpty)
+    }
+
+    func testNotificationBadgeTracksNewItemsAndPersistsReadState() {
+        let store = AppStore(defaults: defaults, now: { Self.referenceDate })
+        var outing = validOuting()
+        outing.people = ["Maya R.", "Emre K.", "Priya S."]
+        XCTAssertTrue(store.saveOuting(outing))
+        XCTAssertEqual(store.notificationCount, 3)
+        XCTAssertEqual(AppStore(defaults: defaults, now: { Self.referenceDate }).notificationCount, 3)
+        store.loadSampleRequests()
+        XCTAssertEqual(store.notificationCount, 5)
+        XCTAssertEqual(store.unreadNotificationCount(incoming: true), 2)
+        XCTAssertEqual(store.unreadNotificationCount(incoming: false), 3)
+        store.markNotificationsRead(incoming: true)
+        XCTAssertEqual(store.unreadNotificationCount(incoming: true), 0)
+        XCTAssertEqual(store.notificationCount, 3)
+        XCTAssertEqual(AppStore(defaults: defaults, now: { Self.referenceDate }).unreadNotificationCount(incoming: false), 3)
+        store.markNotificationsRead(incoming: false)
+        XCTAssertEqual(store.notificationCount, 0)
+        XCTAssertEqual(AppStore(defaults: defaults, now: { Self.referenceDate }).notificationCount, 0)
+        XCTAssertTrue(store.saveOuting(outing))
+        XCTAssertEqual(store.notificationCount, 0)
+        let sent = store.invitations.first { !$0.incoming }!
+        XCTAssertTrue(store.respondToInvitation(sent.id, response: .accepted))
+        XCTAssertEqual(store.notificationCount, 1)
+        store.markNotificationsRead()
+        outing.meetingPoint = "Inside the entrance"
+        XCTAssertTrue(store.saveOuting(outing))
+        XCTAssertEqual(store.notificationCount, 3)
+        store.cancelOuting(outing.id)
+        XCTAssertEqual(store.notificationCount, 0)
     }
 
     private func validOuting() -> Outing {

@@ -47,13 +47,15 @@ struct RootView: View {
                                 Image(systemName: "bell")
                                     .overlay(alignment: .topTrailing) {
                                         if store.notificationCount > 0 {
-                                            Text("\(store.notificationCount)").font(.system(size: 10, weight: .bold))
-                                                .foregroundStyle(.white).padding(4)
-                                                .background(ChapterTheme.green, in: Circle()).offset(x: 8, y: -8)
+                                            Text(store.notificationCount > 99 ? "99+" : "\(store.notificationCount)")
+                                                .font(.system(size: 10, weight: .bold))
+                                                .foregroundStyle(.white).frame(width: 20, height: 20)
+                                                .background(.red, in: Circle()).offset(x: 8, y: -8)
+                                                .accessibilityHidden(true)
                                         }
                                     }
                             }
-                            .accessibilityLabel("Plan requests, \(store.notificationCount) pending requests or new replies")
+                            .accessibilityLabel("Notifications, \(store.notificationCount) unread items")
                         }
                     }
                     .toolbarBackground(ChapterTheme.cream, for: .navigationBar)

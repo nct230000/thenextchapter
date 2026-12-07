@@ -307,36 +307,30 @@ struct DemoState: Codable {
     }
     var invitations: [PlanInvitation] { state.invitations ?? [] }
     var notificationCount: Int {
-        invitations.filter { ($0.incoming && $0.response == .pending && $0.outing.event.endDate > now())
-            || (!$0.incoming && !$0.read && $0.response != .pending) }.count
+        unreadNotificationCount(incoming: true) + unreadNotificationCount(incoming: false)
     }
-    func markInvitationRepliesRead() {
+    func unreadNotificationCount(incoming: Bool) -> Int {
+        invitations.filter { $0.incoming == incoming && !$0.read && $0.response != .cancelled && $0.outing.event.endDate > now() }.count
+    }
+    func markNotificationsRead(incoming: Bool? = nil) {
         state.invitations = invitations.map { invitation in
             var updated = invitation
-            if !updated.incoming { updated.read = true }
+            if incoming == nil || updated.incoming == incoming { updated.read = true }
             return updated
         }
         persist()
     }
     func invitationSummary(for outing: Outing) -> String {
         if let received = invitations.first(where: { $0.incoming && $0.outing.id == outing.id }) {
-            return "Demo · \(received.response.rawValue) invitation from \(received.person)"
+            return "\(received.response.rawValue) invitation from \(received.person)"
         }
         let requests = invitations.filter { !$0.incoming && $0.outing.id == outing.id }
         guard !requests.isEmpty else { return outing.status }
-        if requests.allSatisfy({ $0.response == .cancelled }) { return "Demo · Requests cancelled" }
+        if requests.allSatisfy({ $0.response == .cancelled }) { return "Requests cancelled" }
         let accepted = requests.filter { $0.response == .accepted }.count
         let declined = requests.filter { $0.response == .declined }.count
         let pending = requests.filter { $0.response == .pending }.count
-        return "Demo · \(accepted) accepted · \(declined) declined · \(pending) awaiting reply"
-    }
-    func sendDemoInvitations(for outing: Outing) {
-        guard outing.event.endDate > now(), !outing.people.isEmpty else { return }
-        let retained = invitations.filter { $0.incoming || $0.outing.id != outing.id }
-        state.invitations = retained + outing.people.sorted().map {
-            PlanInvitation(outing: outing, person: $0, incoming: false, read: true)
-        }
-        persist()
+        return "\(accepted) accepted · \(declined) declined · \(pending) awaiting reply"
     }
     @discardableResult func respondToInvitation(_ id: UUID, response: InvitationResponse) -> Bool {
         guard response == .accepted || response == .declined,
@@ -390,12 +384,35 @@ struct DemoState: Codable {
         guard outing.isComplete, outing.event.endDate > now(),
               allowDuplicateName || !duplicateName(outing.name, excluding: outing.id) else { return false }
         if let meeting = outing.meetingDate, meeting <= now() || meeting >= outing.event.endDate { return false }
+        let previous = state.outings.first { $0.id == outing.id }
         if let index = state.outings.firstIndex(where: { $0.id == outing.id }) {
-            if state.outings[index] != outing { cancelInvitations(for: outing.id) }
             state.outings[index] = outing
         } else { state.outings.append(outing) }
+        syncSentInvitations(for: outing, previous: previous)
         persist()
         return true
+    }
+    private func syncSentInvitations(for outing: Outing, previous: Outing?) {
+        // Sharing or changing the guest list alone must not erase existing replies.
+        var previousDetails = previous
+        previousDetails?.people = outing.people
+        previousDetails?.sharedAt = outing.sharedAt
+        let detailsChanged = previousDetails != outing
+        var requests = invitations
+        for index in requests.indices where !requests[index].incoming && requests[index].outing.id == outing.id {
+            requests[index].outing = outing
+            if !outing.people.contains(requests[index].person) {
+                requests[index].response = .cancelled
+                requests[index].read = true
+            } else if detailsChanged || requests[index].response == .cancelled {
+                requests[index].response = .pending
+                requests[index].read = false
+            }
+        }
+        for person in outing.people.sorted() where !requests.contains(where: { !$0.incoming && $0.outing.id == outing.id && $0.person == person }) {
+            requests.append(PlanInvitation(outing: outing, person: person, incoming: false))
+        }
+        state.invitations = requests
     }
     private func cancelInvitations(for id: UUID) {
         state.invitations = invitations.map { invitation in

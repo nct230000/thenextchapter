@@ -30,7 +30,7 @@ The Next Chapter is an iPhone prototype that helps people settle into new cities
 | **Profile** | Preferences and optional display name/bio save automatically. Tap an editable row and choose **Done** to return. Interests support multiple selections. **See events for you** applies the selected preferences and explains why each result matches. |
 | **Plans** | Switch between Upcoming and Past plans, with counts on each tab. Cards show the event, date, meeting time, meeting place and selected guest count. Open a card to edit, cancel, share invitations or add the event to your calendar. |
 | **Create an event** | From Discover, enter a title, venue, city, future date/time, description, language and price. Arrival details are optional. The listing is stored on this device. |
-| **Notifications** | Tap the bell in the top-right corner to view locally stored **Received** and **Sent** plan requests. Demo request generation and simulated replies have been removed. Share an outing using **Share invitations**; delivery and replies are handled in your messaging app. |
+| **Notifications** | Saving an outing adds a local **Sent** request for each selected guest, initially **Awaiting reply**. A red badge on the bell counts new requests and replies; red badges on Received and Sent identify which tab has unread items. Viewing a tab clears only that tab’s badge. Tap **Sent** to view outgoing requests. Saving again avoids duplicates; removing a guest cancels their request, and changing meeting details resets replies. Share an outing using **Share invitations** for external delivery through your messaging app. |
 | **Help & settings** | Open from Profile for in-app instructions and a confirmed **Clear local app data** action. |
 
 ### Plan an outing
