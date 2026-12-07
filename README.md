@@ -1,25 +1,23 @@
 # The Next Chapter
 
-The Next Chapter is an iPhone prototype that helps people settle into new cities and meet others through local events. It helps newcomers decide whether an event feels right for them by showing which languages people speak, who else is new, and what to expect when they arrive. Once they find an event they like, they can put together an outing with a meeting spot, travel plans, and a welcome note.
+The Next Chapter is an iPhone prototype that helps people settle into new cities and meet others through local events. It helps newcomers attend events by curating a list of events based on their preferences. Once they find an event they like, they can put together an outing with a meeting spot and travel plans.
 
 ## Examples
 
-These screenshots show the earlier prototype. The current controls and planner follow the operating instructions below.
-
 | Discover | Saved | Plans | Profile |
 | --- | --- | --- | --- |
-| <img src="examples/Discover.png" alt="Discover tab showing event search, filters, and event listings" width="190"> | <img src="examples/Saved.png" alt="Saved tab showing bookmarked events and reminders" width="190"> | <img src="examples/Plans.png" alt="Plans tab showing confirmed outings and the option to plan a new outing" width="190"> | <img src="examples/Profile.png" alt="Profile tab showing event preferences and the Save Profile button" width="190"> |
+| <img src="examples/Discover.png" alt="Discover tab with search, quick filters, and event cards" width="190"> | <img src="examples/Saved.png" alt="Saved tab with attending events, compact favorites, and a past-items filter" width="190"> | <img src="examples/Plans.png" alt="Plans tab with Upcoming and Past tabs, meeting details, and a Plan an outing button" width="190"> | <img src="examples/Profile.png" alt="Profile tab with optional personal details and automatically saved event preferences" width="190"> |
 
 ## Requirements
 
-- **Simulator:** A Mac with full Xcode and an installed iOS Simulator runtime. The latest verified setup was **Xcode 27.2** with an **iPhone 17 simulator running iOS 27.2**.
-- **Physical device:** An iPhone running **iOS 17 or later** and an Apple development signing team configured in Xcode. The simulator is the quickest setup and requires no signing account.
-- **Credentials and settings:** No test username or password, browser, location permission, or special device settings are required. The repository includes the sample data, fonts, artwork, and app icon. There are no third-party packages or backend services to install. Once Xcode and the simulator runtime are installed, the demo runs offline.
+- **Simulator:** A Mac with full Xcode and an installed iOS Simulator runtime.
+- **Physical device:** An iPhone running **iOS 17 or later** and an Apple development signing team configured in Xcode.
+- **Credentials and settings:** No test username or password, browser, location permission, or special device settings are required. The repository includes the sample data, fonts, artwork, and app icon. There are no third-party packages or backend services to install. 
 
 ## Run the app
 
 1. Download the repository as a ZIP from GitHub and extract it, or clone the repository if you already use Git.
-2. Open `NextChapter.xcodeproj` in Xcode. If this is your first time opening Xcode, complete its setup prompts. If no iPhone simulator is available, install an iOS runtime in **Xcode → Settings → Components**.
+2. Open `NextChapter.xcodeproj` in Xcode.
 3. Select the **NextChapter** scheme and an iPhone simulator in the Xcode toolbar. Use **iPhone 17** if it is available. Press **⌘R** to build and launch the app.
 
 ## Use the app
