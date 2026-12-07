@@ -5,29 +5,65 @@ import EventKitUI
 struct PlansView: View {
     @Environment(AppStore.self) private var store
     @State private var draft: Outing?
+    @State private var showPast = false
     var body: some View {
+        let upcoming = store.state.outings.filter { !$0.event.isPast }.sorted { $0.event.startDate < $1.event.startDate }
+        let past = store.state.outings.filter { $0.event.isPast }.sorted { $0.event.startDate > $1.event.startDate }
+        let visible = showPast ? past : upcoming
         ChapterPage {
-            PageHeading(title: "Your plans", subtitle: "Meeting arrangements for events you want to attend together.")
-            if store.state.outings.isEmpty { InfoCard(title: "No outings yet", detail: "Choose an event and organize a meeting place. You can plan on your own or share with others.") }
-            ForEach(store.state.outings.sorted { $0.event.startDate < $1.event.startDate }) { outing in
-                NavigationLink { OutingDetailView(id: outing.id) } label: {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(store.invitationSummary(for: outing)).font(ChapterTheme.small)
-                        HStack {
-                            Text(outing.name).font(ChapterTheme.heading)
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                        }
-                        Text(outing.event.title)
-                        Text("\(outing.event.date) · \(outing.event.startTime)")
-                        Text("Meet \(outing.meetingTime) · \(outing.meetingPoint)")
-                        if outing.event.isPast { Text("Past event").font(ChapterTheme.label) }
-                    }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(ChapterTheme.soft, in: RoundedRectangle(cornerRadius: 12))
-                }.buttonStyle(.plain)
-            }
+            PageHeading(title: "Your plans")
             Button("Plan an outing", systemImage: "calendar") { draft = Outing() }.buttonStyle(ChapterButtonStyle(primary: true))
+            Picker("Plans", selection: $showPast) {
+                Text("Upcoming (\(upcoming.count))").tag(false)
+                Text("Past (\(past.count))").tag(true)
+            }.pickerStyle(.segmented)
+            if visible.isEmpty {
+                InfoCard(title: showPast ? "No past plans" : "No upcoming plans",
+                         detail: showPast ? "Your completed outings will appear here." : "Tap Plan an outing to choose an event and arrange where to meet.")
+            }
+            ForEach(visible) { outing in
+                NavigationLink { OutingDetailView(id: outing.id) } label: {
+                    PlanCard(outing: outing)
+                }.buttonStyle(.plain).accessibilityHint("View plan details and sharing options")
+            }
         }.sheet(item: $draft) { OutingPlanner(initial: $0) }
+    }
+}
+
+private struct PlanCard: View {
+    let outing: Outing
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                Text(outing.name).font(ChapterTheme.heading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                    .foregroundStyle(ChapterTheme.muted).padding(.top, 4)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(outing.event.title).font(ChapterTheme.label)
+                Label("\(outing.event.eventDate.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())) · \(outing.event.startTime)", systemImage: "calendar")
+                    .font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
+            }
+            Divider()
+            VStack(alignment: .leading, spacing: 7) {
+                Label("Meet at \(outing.meetingDate?.formatted(date: .omitted, time: .shortened) ?? outing.meetingTime)", systemImage: "clock")
+                Label(outing.meetingPoint, systemImage: "mappin.and.ellipse")
+            }.font(ChapterTheme.small)
+            HStack {
+                Label(outing.people.isEmpty ? "Solo plan" : "\(outing.people.count) selected \(outing.people.count == 1 ? "guest" : "guests")", systemImage: outing.people.isEmpty ? "person" : "person.2")
+                    .font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
+                Spacer(minLength: 8)
+                if outing.event.isPast { EventStatusBadge(isPast: true) }
+            }
+        }
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+        .background(ChapterTheme.card, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(ChapterTheme.green.opacity(0.12), lineWidth: 1))
+        .contentShape(RoundedRectangle(cornerRadius: 16))
     }
 }
 
