@@ -120,7 +120,7 @@ struct CommunityEvent: Identifiable, Hashable, Codable {
     var eventDate: Date {
         calendarDate(year: day / 10000, month: day / 100 % 100, day: day % 100, minute: 12 * 60)
     }
-    var date: String { eventDate.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()).uppercased() }
+    var date: String { eventDate.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) }
     var startTime: String { formattedTime(startMinute) }
     var time: String { "\(startTime)–\(formattedTime(startMinute + duration))" }
     var meetingTime: String { formattedTime(startMinute - 15) }

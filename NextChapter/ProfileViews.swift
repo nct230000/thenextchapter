@@ -10,11 +10,14 @@ struct ProfileView: View {
     var body: some View {
         ChapterPage {
             PageHeading(title: "Your profile")
-            Text("About you (optional)").font(ChapterTheme.heading)
-            TextField("Display name", text: $name).textFieldStyle(.roundedBorder)
-                .onChange(of: name) { _, value in store.setProfile(name: String(value.prefix(80)), bio: bio) }
-            TextField("A little about you", text: $bio, axis: .vertical).textFieldStyle(.roundedBorder)
-                .onChange(of: bio) { _, value in store.setProfile(name: name, bio: String(value.prefix(500))) }
+            VStack(alignment: .leading, spacing: 14) {
+                Label("About you", systemImage: "person.crop.circle").font(ChapterTheme.heading)
+                TextField("Display name (optional)", text: $name).chapterInput()
+                    .onChange(of: name) { _, value in store.setProfile(name: String(value.prefix(80)), bio: bio) }
+                TextField("A little about you (optional)", text: $bio, axis: .vertical).chapterInput()
+                    .onChange(of: bio) { _, value in store.setProfile(name: name, bio: String(value.prefix(500))) }
+            }.chapterCard()
+            Text("Event preferences").font(ChapterTheme.heading).accessibilityAddTraits(.isHeader)
             preference(.culture, label: "Culture you’d like to explore", value: store.state.preferences.culture)
             preference(.language, label: "Event language", value: store.state.preferences.language)
             preference(.interest, label: "Interests", value: store.state.preferences.interest)
@@ -22,16 +25,23 @@ struct ProfileView: View {
             preference(.budget, label: "Budget", value: store.state.preferences.budget)
             Label("Saved automatically", systemImage: "checkmark.circle")
                 .font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
-            NavigationLink { MatchesView() } label: { Text("See events for you") }.buttonStyle(ChapterButtonStyle(primary: true))
-            NavigationLink { HelpView() } label: { Text("Help & settings") }.buttonStyle(ChapterButtonStyle())
+            NavigationLink { MatchesView() } label: { Label("See events for you", systemImage: "sparkles") }.buttonStyle(ChapterButtonStyle(primary: true))
+            NavigationLink { HelpView() } label: { Label("Help & settings", systemImage: "questionmark.circle") }.buttonStyle(ChapterButtonStyle())
         }
         .onAppear { name = store.state.displayName ?? ""; bio = store.state.bio ?? "" }
         .sheet(item: $editor) { field in PreferenceEditor(field: field) }
     }
     private func preference(_ field: PreferenceField, label: String, value: String) -> some View {
         Button { editor = field } label: {
-            HStack { FieldCard(label: label, value: value); Image(systemName: "chevron.right").padding(.trailing) }
-                .background(ChapterTheme.card, in: RoundedRectangle(cornerRadius: 12))
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(label).font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
+                    Text(value).font(ChapterTheme.label)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                    .foregroundStyle(ChapterTheme.muted).accessibilityHidden(true)
+            }.chapterCard()
         }.buttonStyle(.plain).accessibilityHint("Edit preference")
     }
 }
@@ -110,7 +120,7 @@ struct HelpView: View {
         ChapterPage {
             PageHeading(title: "Help & settings")
             InfoCard(title: "Find an event", detail: "Choose your city in the top bar. Search by title, venue or feature. Quick filters narrow upcoming listings. Tap a filter chip to remove it. Filters & sort contains date, time, language and more.")
-            InfoCard(title: "Save or attend", detail: "The heart saves an event for later. Mark as attending records your intent on this device. Both are available in Saved. Contact the venue for admission. Leaving asks for confirmation and removing a save offers Undo.")
+            InfoCard(title: "Save or attend", detail: "The heart saves an event for later. Mark as attending records your intent on this device. Both are available in Saved. Contact the venue for admission. Leaving asks for confirmation.")
             InfoCard(title: "Plan an outing", detail: "Choose an event, enter a meeting place and time, then review and confirm. Guests, transport and your message are optional. Use Back or the step buttons to edit earlier answers. Change event preserves your details and asks before resetting meeting time.")
             InfoCard(title: "Invite others", detail: "Open an outing and tap Share invitations to send its details using your messaging app.")
             InfoCard(title: "Calendar and reminders", detail: "Open a plan, tap Add to calendar, then use Add in Apple’s calendar editor. Cancel leaves your calendar unchanged. App reminders are coming soon and send no notifications.")

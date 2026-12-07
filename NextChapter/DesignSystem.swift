@@ -11,15 +11,39 @@ enum ChapterTheme {
     static let title = Font.custom("DMSerifDisplay-Regular", size: 30, relativeTo: .largeTitle)
 }
 
+extension View {
+    func chapterCard(padding: CGFloat = 18, selected: Bool = false) -> some View {
+        self.padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(selected ? ChapterTheme.soft : ChapterTheme.card, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16)
+                .stroke(ChapterTheme.green.opacity(selected ? 0.7 : 0.12), lineWidth: 1))
+    }
+
+    func chapterInput() -> some View {
+        self.textFieldStyle(.plain).padding(14)
+            .background(ChapterTheme.card, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(ChapterTheme.green.opacity(0.18), lineWidth: 1))
+    }
+
+    func chapterForm() -> some View {
+        self.scrollContentBackground(.hidden).background(ChapterTheme.cream)
+            .foregroundStyle(ChapterTheme.ink).tint(ChapterTheme.green)
+            .font(ChapterTheme.body)
+    }
+}
+
 struct ChapterButtonStyle: ButtonStyle {
     var primary = false
     var quiet = false
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(ChapterTheme.label)
+            .padding(.horizontal, 16).padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 48)
             .foregroundStyle(primary ? ChapterTheme.card : ChapterTheme.ink)
-            .background(primary ? ChapterTheme.green : (quiet ? ChapterTheme.cream : ChapterTheme.card), in: RoundedRectangle(cornerRadius: 12))
+            .background(primary ? ChapterTheme.green : (quiet ? ChapterTheme.cream : ChapterTheme.card), in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(ChapterTheme.green.opacity(primary || quiet ? 0 : 0.12), lineWidth: 1))
             .opacity(enabled ? (configuration.isPressed ? 0.72 : 1) : 0.4)
     }
 }
@@ -28,7 +52,7 @@ struct ChapterPage<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) { content }
+            VStack(alignment: .leading, spacing: 18) { content }
                 .frame(maxWidth: 560, alignment: .leading).padding(24).frame(maxWidth: .infinity)
         }
         .background(ChapterTheme.cream)
@@ -41,10 +65,12 @@ struct PageHeading: View {
     let title: String
     var subtitle: String? = nil
     var body: some View {
-        if let eyebrow { Text(eyebrow).font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted) }
-        Text(title).font(ChapterTheme.title).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
-            .accessibilityAddTraits(.isHeader)
-        if let subtitle { Text(subtitle).foregroundStyle(ChapterTheme.muted).fixedSize(horizontal: false, vertical: true) }
+        VStack(alignment: .leading, spacing: 8) {
+            if let eyebrow { Text(eyebrow).font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted) }
+            Text(title).font(ChapterTheme.title).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if let subtitle { Text(subtitle).font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted).fixedSize(horizontal: false, vertical: true) }
+        }
     }
 }
 
@@ -55,8 +81,7 @@ struct InfoCard: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(ChapterTheme.label)
             Text(detail).font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted).lineSpacing(3)
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
-            .background(ChapterTheme.soft, in: RoundedRectangle(cornerRadius: 12))
+        }.chapterCard()
     }
 }
 
@@ -67,8 +92,7 @@ struct FieldCard: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label).font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
             Text(value).font(ChapterTheme.label)
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(14)
-            .background(ChapterTheme.card, in: RoundedRectangle(cornerRadius: 12))
+        }.chapterCard()
             .contentShape(Rectangle())
     }
 }
@@ -84,10 +108,8 @@ struct ChoiceCard: View {
                 if !detail.isEmpty { Text(detail).font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted) }
             }
             Spacer(minLength: 8)
-            if selected { Text("✓").accessibilityHidden(true) }
-        }.padding(14).frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-            .background(selected ? ChapterTheme.soft : ChapterTheme.card, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(selected ? ChapterTheme.green : .clear))
+            if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(ChapterTheme.green).accessibilityHidden(true) }
+        }.frame(minHeight: 36).chapterCard(selected: selected)
             .contentShape(Rectangle()).accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -95,22 +117,27 @@ struct ChoiceCard: View {
 struct EventCard: View {
     let event: CommunityEvent
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top) {
-                Text("\(event.date) · \(event.startTime)")
-                    .font(ChapterTheme.small).foregroundStyle(ChapterTheme.ink)
+                Text(event.title).font(ChapterTheme.heading).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 EventStatusBadge(isPast: event.isPast)
             }
-            Text(event.title).font(ChapterTheme.heading).fixedSize(horizontal: false, vertical: true)
-            Text(event.venue + " · " + event.city).font(ChapterTheme.body)
+            VStack(alignment: .leading, spacing: 7) {
+                Label("\(event.date) · \(event.startTime)", systemImage: "calendar")
+                Label(event.venue + " · " + event.city, systemImage: "mappin.and.ellipse")
+            }.font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
+            Divider()
             Text(event.priceLabel).font(ChapterTheme.label)
             PreferenceBadges(values: [event.languages] + event.tags)
-            Text(event.isUserCreated ? "Locally created event" : "\(event.newcomers) newcomer attendees")
+            Label(event.isUserCreated ? "Locally created event" : "\(event.newcomers) newcomer attendees", systemImage: "person.2")
                 .font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
-            Label("View details", systemImage: "chevron.right").font(ChapterTheme.small)
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
-            .background(ChapterTheme.card, in: RoundedRectangle(cornerRadius: 12))
+            HStack {
+                Text("View details")
+                Spacer()
+                Image(systemName: "chevron.right").accessibilityHidden(true)
+            }.font(ChapterTheme.label)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(18)
             .contentShape(Rectangle())
     }
 }
@@ -119,29 +146,23 @@ struct DetailRow: View {
     let label: String
     let value: String
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 6) {
             Text(label).font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
             Text(value).font(ChapterTheme.label)
-        }
+        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
 struct EventListing: View {
     @Environment(AppStore.self) private var store
     let event: CommunityEvent
-    @State private var removed = false
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             NavigationLink { EventDetailView(event: event) } label: { EventCard(event: event) }
                 .buttonStyle(.plain)
             HStack {
-                if removed {
-                    Button("Undo removal") { store.toggleSaved(event.id); removed = false }
-                        .frame(minHeight: 44)
-                }
                 Spacer(minLength: 8)
                 Button {
-                    removed = store.state.saved.contains(event.id)
                     store.toggleSaved(event.id)
                 } label: {
                     Label(store.state.saved.contains(event.id) ? "Saved" : "Save for later",
@@ -149,7 +170,7 @@ struct EventListing: View {
                         .frame(minHeight: 44)
                 }.accessibilityLabel((store.state.saved.contains(event.id) ? "Remove saved event: " : "Save for later: ") + event.title)
             }.font(ChapterTheme.label).padding(.horizontal, 16).padding(.bottom, 12)
-        }.background(ChapterTheme.card, in: RoundedRectangle(cornerRadius: 12))
+        }.chapterCard(padding: 0)
     }
 }
 

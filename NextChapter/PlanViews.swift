@@ -60,9 +60,7 @@ private struct PlanCard: View {
                 if outing.event.isPast { EventStatusBadge(isPast: true) }
             }
         }
-        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-        .background(ChapterTheme.card, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(ChapterTheme.green.opacity(0.12), lineWidth: 1))
+        .chapterCard()
         .contentShape(RoundedRectangle(cornerRadius: 16))
     }
 }
@@ -183,12 +181,12 @@ struct OutingPlanner: View {
             PageHeading(title: "Meeting arrangements", subtitle: "Meeting place and time are required. Company, transport and message are optional.")
             InfoCard(title: draft.event.title, detail: "\(draft.event.date) · \(draft.event.time)\n\(draft.event.venue)")
             Text("Meet-up location (required)").font(ChapterTheme.label)
-            TextField("Venue entrance or a custom meeting point", text: $draft.meetingPoint, axis: .vertical).textFieldStyle(.roundedBorder)
-            DatePicker("Meet-up date and time", selection: meetingDate)
+            TextField("Venue entrance or a custom meeting point", text: $draft.meetingPoint, axis: .vertical).chapterInput()
+            DatePicker("Meet-up date and time", selection: meetingDate).chapterCard()
             Text("Times use your device’s time zone (\(TimeZone.current.abbreviation() ?? "local")). Meet before the event ends.").font(ChapterTheme.small)
             Picker("Transport (optional)", selection: $draft.transport) {
                 ForEach(["Decide later", "Walk", "Public transit", "Car", "Carpool", "Rideshare", "Other"], id: \.self) { Text($0).tag($0) }
-            }.pickerStyle(.menu)
+            }.pickerStyle(.menu).chapterCard()
             Text("Choose people to invite (optional)").font(ChapterTheme.heading)
             Text("Sample profiles only. You choose actual recipients in the sharing sheet after saving.").font(ChapterTheme.small)
             ForEach(["Maya R.", "Emre K.", "Priya S."], id: \.self) { name in
@@ -198,9 +196,9 @@ struct OutingPlanner: View {
             }
             Text("\(draft.people.count) selected · Tap again to deselect").font(ChapterTheme.small)
             Text("Message to your group (optional)").font(ChapterTheme.label)
-            TextField("Looking forward to meeting everyone!", text: $draft.note, axis: .vertical).textFieldStyle(.roundedBorder)
+            TextField("Looking forward to meeting everyone!", text: $draft.note, axis: .vertical).chapterInput()
             Text("Outing name (3–80 characters)").font(ChapterTheme.label)
-            TextField("Outing name", text: $draft.name).textFieldStyle(.roundedBorder).accessibilityIdentifier("outing-name")
+            TextField("Outing name", text: $draft.name).chapterInput().accessibilityIdentifier("outing-name")
             Button("Use event title") { draft.name = draft.event.title }
             InfoCard(title: "Sharing and privacy", detail: "Your plan stays on this device until you share it. Only recipients you choose receive the shared message. Event admission must be arranged with the venue.")
             Text("Reminders · Coming soon. No notifications will be sent.").font(ChapterTheme.small)
@@ -252,13 +250,21 @@ struct OutingSummary: View {
     let outing: Outing
     var body: some View {
         InfoCard(title: outing.event.title, detail: "\(outing.event.date) · \(outing.event.time)\n\(outing.event.venue), \(outing.event.city) · \(outing.event.priceLabel)")
-        DetailRow(label: "Outing name", value: outing.name)
-        DetailRow(label: "Meeting place", value: outing.meetingPoint)
-        DetailRow(label: "Meeting time", value: outing.meetingDate?.formatted(date: .abbreviated, time: .shortened) ?? outing.meetingTime)
-        DetailRow(label: "Transport", value: outing.transport.isEmpty ? "Decide later" : outing.transport)
-        if !outing.note.isEmpty { DetailRow(label: "Message", value: outing.note) }
-        DetailRow(label: "Invitation status", value: store.invitationSummary(for: outing))
-        DetailRow(label: "Selected sample invitees", value: outing.people.isEmpty ? "Just you" : outing.people.sorted().joined(separator: ", "))
+        VStack(alignment: .leading, spacing: 14) {
+            Label("Meeting arrangements", systemImage: "mappin.and.ellipse").font(ChapterTheme.heading)
+            DetailRow(label: "Outing name", value: outing.name)
+            Divider()
+            DetailRow(label: "Meeting place", value: outing.meetingPoint)
+            DetailRow(label: "Meeting time", value: outing.meetingDate?.formatted(date: .abbreviated, time: .shortened) ?? outing.meetingTime)
+            DetailRow(label: "Transport", value: outing.transport.isEmpty ? "Decide later" : outing.transport)
+        }.chapterCard()
+        VStack(alignment: .leading, spacing: 14) {
+            Label("Your group", systemImage: "person.2").font(ChapterTheme.heading)
+            DetailRow(label: "Selected guests", value: outing.people.isEmpty ? "Just you" : outing.people.sorted().joined(separator: ", "))
+            Divider()
+            DetailRow(label: "Invitation status", value: store.invitationSummary(for: outing))
+            if !outing.note.isEmpty { DetailRow(label: "Message", value: outing.note) }
+        }.chapterCard()
     }
 }
 
@@ -278,9 +284,9 @@ struct OutingDetailView: View {
                 if let sharedAt = outing.sharedAt { Text("Last shared \(sharedAt.formatted()). Delivery and replies are handled in the app you chose.").font(ChapterTheme.small) }
                 Button("Share invitations", systemImage: "square.and.arrow.up") { sharing = true }
                     .buttonStyle(ChapterButtonStyle(primary: true)).disabled(outing.event.isPast)
-                NavigationLink { CalendarPreview(outing: outing) } label: { Text("Add to calendar") }.buttonStyle(ChapterButtonStyle())
-                Button("Edit arrangements") { draft = outing }.buttonStyle(ChapterButtonStyle()).disabled(outing.event.isPast)
-                Button("Cancel outing", role: .destructive) { cancel = true }.buttonStyle(ChapterButtonStyle(quiet: true))
+                NavigationLink { CalendarPreview(outing: outing) } label: { Label("Add to calendar", systemImage: "calendar.badge.plus") }.buttonStyle(ChapterButtonStyle())
+                Button("Edit arrangements", systemImage: "pencil") { draft = outing }.buttonStyle(ChapterButtonStyle()).disabled(outing.event.isPast)
+                Button("Cancel outing", systemImage: "xmark.circle", role: .destructive) { cancel = true }.buttonStyle(ChapterButtonStyle(quiet: true))
                 if outing.event.isPast { Text("This event has ended.") }
             }
         }.navigationTitle("Outing details")
@@ -326,7 +332,7 @@ struct CalendarPreview: View {
             PageHeading(title: "Add to calendar", subtitle: "Review the event in Apple’s calendar editor, then tap Add to save it.")
             InfoCard(title: outing.event.title, detail: "\(outing.event.date) · \(outing.event.time)\n\(outing.event.venue)")
             if added { InfoCard(title: "Added to calendar", detail: "The event was saved using the calendar editor.") }
-            Button(added ? "Added to calendar" : "Add to calendar") { editing = true }
+            Button(added ? "Added to calendar" : "Add to calendar", systemImage: added ? "checkmark.circle" : "calendar.badge.plus") { editing = true }
                 .buttonStyle(ChapterButtonStyle(primary: true)).disabled(added || outing.event.isPast)
             Button("Done") { dismiss() }.buttonStyle(ChapterButtonStyle())
         }.navigationTitle("Calendar")
@@ -378,15 +384,18 @@ struct PlanRequestsView: View {
             }.pickerStyle(.segmented)
             let requests = store.invitations.filter { $0.incoming == incoming }
             if requests.isEmpty {
-                Text(incoming ? "No received requests." : "No sent requests.")
+                InfoCard(title: incoming ? "No received requests" : "No sent requests", detail: "Your plan requests will appear here.")
             }
             ForEach(requests) { invitation in
                 VStack(alignment: .leading, spacing: 10) {
                     Text((incoming ? "From " : "To ") + invitation.person).font(ChapterTheme.label)
                     Text(invitation.outing.name).font(ChapterTheme.heading)
                     Text(invitation.outing.event.title)
-                    Text("\(invitation.outing.event.date) · \(invitation.outing.event.startTime)")
-                    Text("Meet \(invitation.outing.meetingTime) · \(invitation.outing.meetingPoint)")
+                    Label("\(invitation.outing.event.date) · \(invitation.outing.event.startTime)", systemImage: "calendar")
+                        .font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
+                    Divider()
+                    Label("Meet at \(invitation.outing.meetingTime)", systemImage: "clock").font(ChapterTheme.small)
+                    Label(invitation.outing.meetingPoint, systemImage: "mappin.and.ellipse").font(ChapterTheme.small)
                     Text(invitation.outing.event.isPast ? "Event ended" : invitation.response.rawValue)
                         .font(ChapterTheme.label).foregroundStyle(ChapterTheme.green)
                     if incoming && invitation.response == .accepted {
@@ -400,8 +409,7 @@ struct PlanRequestsView: View {
                             }
                         }
                     }
-                }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(ChapterTheme.card, in: RoundedRectangle(cornerRadius: 12))
+                }.chapterCard()
             }
         }.navigationTitle("Notifications").onAppear { store.markInvitationRepliesRead() }
             .alert("Request unavailable", isPresented: $error) { Button("OK", role: .cancel) {} }

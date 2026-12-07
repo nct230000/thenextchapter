@@ -11,9 +11,10 @@ struct DiscoverView: View {
         let results = filters.results(in: store.cityEvents)
         ChapterPage {
             PageHeading(title: "Discover events", subtitle: "Find a welcoming start in \(store.city).")
-            TextField("Search events, venues or interests", text: $filters.search)
-                .textFieldStyle(.roundedBorder)
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(ChapterTheme.ink.opacity(0.4))).submitLabel(.search)
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").foregroundStyle(ChapterTheme.muted).accessibilityHidden(true)
+                TextField("Search events, venues or interests", text: $filters.search).submitLabel(.search)
+            }.chapterInput()
             ScrollView(.horizontal) {
                 HStack {
                     Menu {
@@ -48,8 +49,7 @@ struct DiscoverView: View {
                     }
                     Button { showFilters = true } label: {
                         Label("Filters & sort", systemImage: "line.3.horizontal.decrease")
-                            .font(ChapterTheme.label).padding(12)
-                            .background(ChapterTheme.card, in: RoundedRectangle(cornerRadius: 16))
+                            .font(ChapterTheme.label).chapterCard(padding: 12)
                     }.buttonStyle(.plain)
                 }
             }
@@ -68,7 +68,7 @@ struct DiscoverView: View {
         .sheet(isPresented: $creating) { CreateEventView() }
         .sheet(isPresented: $showInterests) {
             NavigationStack {
-                Form { DiscoveryInterestOptions(interests: $filters.interests) }
+                Form { DiscoveryInterestOptions(interests: $filters.interests) }.chapterForm()
                     .navigationTitle("Interests").navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showInterests = false } } }
             }.presentationDetents([.medium, .large])
@@ -152,7 +152,7 @@ private struct DiscoveryFilterSheet: View {
                     ForEach(DiscoveryFilters.Sort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 Button("Clear filters") { filters = DiscoveryFilters(search: filters.search) }
-            }.navigationTitle("Filters & sort").navigationBarTitleDisplayMode(.inline)
+            }.chapterForm().navigationTitle("Filters & sort").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
     }
@@ -172,7 +172,6 @@ struct EventDetailView: View {
     let event: CommunityEvent
     @State private var planning = false
     @State private var leave = false
-    @State private var removed = false
     var body: some View {
         ChapterPage {
             HStack(alignment: .top, spacing: 12) {
@@ -180,17 +179,19 @@ struct EventDetailView: View {
                 Spacer(minLength: 0)
                 EventStatusBadge(isPast: event.isPast).fixedSize()
             }
-            Text("\(event.eventDate.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())) · \(event.time)").font(ChapterTheme.heading)
-            PreferenceBadges(values: [event.priceLabel, event.category, event.languages])
-            Text(event.venue + " · " + event.city).font(ChapterTheme.label)
+            VStack(alignment: .leading, spacing: 14) {
+                Label("\(event.date) · \(event.time)", systemImage: "calendar").font(ChapterTheme.label)
+                Label(event.venue + " · " + event.city, systemImage: "mappin.and.ellipse")
+                    .font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
+                Divider()
+                PreferenceBadges(values: [event.priceLabel, event.category, event.languages])
+            }.chapterCard()
             InfoCard(title: "Distance & travel", detail: event.travelLabel)
-            Text(event.description)
+            InfoCard(title: "About this event", detail: event.description)
             InfoCard(title: "Arrival", detail: event.arrivalInfo)
             Button(store.state.saved.contains(event.id) ? "♥ Saved for later · Remove" : "♡ Save for later") {
-                removed = store.state.saved.contains(event.id)
                 store.toggleSaved(event.id)
             }.buttonStyle(ChapterButtonStyle()).accessibilityIdentifier("save-event")
-            if removed { Button("Undo removal") { store.toggleSaved(event.id); removed = false } }
             if store.state.joined.contains(event.id) {
                 Button {
                     leave = true
@@ -203,7 +204,7 @@ struct EventDetailView: View {
                     .buttonStyle(ChapterButtonStyle(primary: true)).disabled(event.isPast).accessibilityIdentifier("join-event")
             }
             Button("Plan an outing", systemImage: "calendar") { planning = true }.buttonStyle(ChapterButtonStyle()).disabled(event.isPast)
-            NavigationLink { AttendeesView(event: event) } label: { Text("View attendees") }
+            NavigationLink { AttendeesView(event: event) } label: { Label("View attendees", systemImage: "person.2") }
                 .buttonStyle(ChapterButtonStyle(quiet: true))
         }.navigationTitle("Event details")
             .sheet(isPresented: $planning) { OutingPlanner(initial: Outing(eventID: event.id, eventSnapshot: event)) }
@@ -216,7 +217,6 @@ struct EventDetailView: View {
 
 struct SavedView: View {
     @Environment(AppStore.self) private var store
-    @State private var removedEvent: CommunityEvent?
     @State private var showPast = false
 
     var body: some View {
@@ -233,25 +233,19 @@ struct SavedView: View {
             }
             .buttonStyle(.bordered).buttonBorderShape(.capsule)
             .accessibilityValue(showPast ? "Past items included" : "Upcoming items only")
-            if let removedEvent {
-                Button("Undo removing \(removedEvent.title)") {
-                    store.toggleSaved(removedEvent.id)
-                    self.removedEvent = nil
-                }
-            }
-            Text("Attending").font(ChapterTheme.heading)
-            if attending.isEmpty { Text(showPast ? "No attending events." : "No upcoming attending events.") }
+            Text("Attending (\(attending.count))").font(ChapterTheme.heading).accessibilityAddTraits(.isHeader)
+            if attending.isEmpty { InfoCard(title: "No \(showPast ? "" : "upcoming ")attending events", detail: "Mark an event as attending to find it here.") }
             ForEach(attending) { EventListing(event: $0) }
-            Text("Favorites").font(ChapterTheme.heading)
-            if favorites.isEmpty { Text(showPast ? "No favorites yet." : "No upcoming favorites.") }
+            Text("Favorites (\(favorites.count))").font(ChapterTheme.heading).accessibilityAddTraits(.isHeader)
+            if favorites.isEmpty { InfoCard(title: showPast ? "No favorites yet" : "No upcoming favorites", detail: "Tap the heart on an event to save it here.") }
             ForEach(favorites) { event in
                 HStack(spacing: 8) {
                     NavigationLink { EventDetailView(event: event) } label: {
                         HStack(spacing: 8) {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(event.title).font(ChapterTheme.label)
-                                Text("\(event.date) · \(event.startTime)").font(ChapterTheme.small)
-                                Text(event.venue).font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
+                                Label("\(event.date) · \(event.startTime)", systemImage: "calendar").font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
+                                Label(event.venue, systemImage: "mappin.and.ellipse").font(ChapterTheme.small).foregroundStyle(ChapterTheme.muted)
                             }
                             Spacer(minLength: 4)
                             if event.isPast { EventStatusBadge(isPast: true) }
@@ -261,13 +255,12 @@ struct SavedView: View {
                     .buttonStyle(.plain).accessibilityHint("Open event details")
                     Button {
                         store.toggleSaved(event.id)
-                        removedEvent = event
                     } label: {
                         Image(systemName: "heart.fill").frame(width: 44, height: 44)
                     }
                     .buttonStyle(.plain).accessibilityLabel("Remove favorite: " + event.title)
                 }
-                .padding(12).background(ChapterTheme.card, in: RoundedRectangle(cornerRadius: 12))
+                .chapterCard()
             }
         }
     }
@@ -336,7 +329,7 @@ struct CreateEventView: View {
                 if !error.isEmpty {
                     Section { Text(error).foregroundStyle(.red) }
                 }
-            }.navigationTitle("Create an event").navigationBarTitleDisplayMode(.inline)
+            }.chapterForm().navigationTitle("Create an event").navigationBarTitleDisplayMode(.inline)
                 .onAppear { city = AppStore.cities.contains(store.city) ? store.city : "Richardson" }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { discard = true } }
@@ -384,7 +377,7 @@ private struct FilterPill: View {
         .background(selected ? ChapterTheme.soft.opacity(0.6) : ChapterTheme.card,
                     in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16)
-            .stroke(selected ? ChapterTheme.green : .clear, lineWidth: 1))
+            .stroke(ChapterTheme.green.opacity(selected ? 0.7 : 0.12), lineWidth: 1))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
